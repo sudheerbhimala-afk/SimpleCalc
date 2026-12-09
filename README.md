@@ -1,6 +1,6 @@
-# SimpliCalc
+# ApexCalc
 
-SimpliCalc is a polished Android calculator app built with Jetpack Compose.
+ApexCalc is a polished Android calculator app built with Jetpack Compose.
 
 ## Features
 
@@ -32,7 +32,7 @@ You can also build from the terminal:
 
 ## Package
 
-- Application ID: `com.example.simplecalculator`
+- Application ID: `com.creatorsenginelabs.simplicalc`
 
 ## Notes
 

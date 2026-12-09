@@ -1,3 +1,3 @@
-# SimpliCalc Docs
+# ApexCalc Docs
 
 - [Privacy Policy](./privacy-policy)

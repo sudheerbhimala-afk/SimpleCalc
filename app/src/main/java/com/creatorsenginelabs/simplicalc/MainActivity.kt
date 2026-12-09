@@ -1,9 +1,11 @@
 package com.creatorsenginelabs.simplicalc
 
 import android.app.DatePickerDialog
+import android.icu.util.TimeZone as IcuTimeZone
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.net.Uri
 import android.util.Log
@@ -23,9 +25,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -71,6 +75,7 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.LocalGasStation
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Scale
 import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Speed
@@ -94,6 +99,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -112,11 +118,13 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.E
 import kotlin.math.PI
 import kotlin.math.cos
@@ -148,6 +156,7 @@ private val AccentBrush = Brush.verticalGradient(
 private val AccentActiveBrush = Brush.verticalGradient(
     listOf(Color(0xFF4DCC87), Color(0xFF2BAE66))
 )
+private const val DivideByZeroMessage = "Cannot divide by zero"
 private val AccentBorder = Color(0xFF2BAE66)
 private val AccentBorderActive = Color(0xFF75D8A0)
 private val WarmText = Color(0xFFF5F1E8)
@@ -333,7 +342,7 @@ private suspend fun fetchFrankfurterCurrencySnapshot(
             fetchedDate = fetchedDate
         )
     }.onFailure {
-        Log.w("SimpliCalc", "Frankfurter rates refresh failed", it)
+        Log.w("ApexCalc", "Frankfurter rates refresh failed", it)
     }.getOrNull()
 }
 
@@ -364,6 +373,18 @@ private fun formatCompactCurrencyNote(amount: Double, currencyCode: String): Str
             absolute >= 1_000 -> "In words: ${formatter.format(amount / 1_000.0)} thousand $currencyCode"
             else -> "In words: ${formatter.format(amount)} $currencyCode"
         }
+    }
+}
+
+private fun formatCompactNumberNote(amount: Double): String {
+    val absolute = abs(amount)
+    val formatter = DecimalFormat("0.##")
+
+    return when {
+        absolute >= 10_000_000 -> "In words: ${formatter.format(amount / 10_000_000.0)} crore"
+        absolute >= 100_000 -> "In words: ${formatter.format(amount / 100_000.0)} lakh"
+        absolute >= 1_000 -> "In words: ${formatter.format(amount / 1_000.0)} thousand"
+        else -> "In words: ${formatter.format(amount)}"
     }
 }
 
@@ -406,6 +427,10 @@ fun CalculatorScreen() {
     var recalledConverterPayload by remember { mutableStateOf<String?>(null) }
     val scientificFormatter = remember { DecimalFormat("0.##E0") }
 
+    fun isCalculatorError(value: String): Boolean {
+        return value == "Error" || value == DivideByZeroMessage
+    }
+
     LaunchedEffect(Unit) {
         if (CurrencyRatesStore.shouldRefreshToday(context)) {
             fetchFrankfurterCurrencySnapshot(currencySnapshot.ratesPerEuro)?.let { snapshot ->
@@ -416,7 +441,7 @@ fun CalculatorScreen() {
     }
 
     fun formatNumber(num: String): String {
-        if (num == "Error") return num
+        if (isCalculatorError(num)) return num
         if (num.isBlank()) return "0"
 
         val hasTrailingDecimal = num.endsWith(".")
@@ -530,7 +555,7 @@ fun CalculatorScreen() {
         if (shouldResetDisplay && operator == null) {
             resetHistorySession()
         }
-        currentValue = if (shouldResetDisplay || currentValue == "Error") {
+        currentValue = if (shouldResetDisplay || isCalculatorError(currentValue)) {
             shouldResetDisplay = false
             if (num == "00") "0" else num
         } else {
@@ -560,7 +585,7 @@ fun CalculatorScreen() {
         if (shouldResetDisplay && operator == null) {
             resetHistorySession()
         }
-        currentValue = if (shouldResetDisplay || currentValue == "Error") {
+        currentValue = if (shouldResetDisplay || isCalculatorError(currentValue)) {
             shouldResetDisplay = false
             "0."
         } else {
@@ -569,13 +594,25 @@ fun CalculatorScreen() {
     }
 
     fun deleteLastDigit() {
-        if (currentValue == "Error") {
+        if (isCalculatorError(currentValue)) {
             currentValue = "0"
             shouldResetDisplay = false
             return
         }
 
         if (shouldResetDisplay) {
+            if (operator != null) {
+                operator = null
+                shouldResetDisplay = false
+                expression = if (activeExpressionChain.isBlank()) {
+                    formatNumber(previousValue)
+                } else {
+                    activeExpressionChain
+                }
+                currentValue = previousValue
+                previousValue = ""
+                return
+            }
             currentValue = "0"
             shouldResetDisplay = false
             return
@@ -611,7 +648,7 @@ fun CalculatorScreen() {
     }
 
     fun smartClear() {
-        val hasVisibleEntry = currentValue != "0" || currentValue == "Error"
+        val hasVisibleEntry = currentValue != "0" || isCalculatorError(currentValue)
         if (hasVisibleEntry) {
             clearCurrentEntry()
         } else {
@@ -620,7 +657,7 @@ fun CalculatorScreen() {
     }
 
     fun toggleSign() {
-        if (currentValue != "0" && currentValue != "Error") {
+        if (currentValue != "0" && !isCalculatorError(currentValue)) {
             currentValue = if (currentValue.startsWith("-")) {
                 currentValue.drop(1)
             } else {
@@ -630,7 +667,7 @@ fun CalculatorScreen() {
     }
 
     fun applyPercent() {
-        if (currentValue == "Error") return
+        if (isCalculatorError(currentValue)) return
         if (operator != null && shouldResetDisplay) return
 
         val current = currentValue.toDoubleOrNull() ?: return
@@ -662,7 +699,7 @@ fun CalculatorScreen() {
             "+" -> (prev + (prev * current / 100.0)).toString()
             "-" -> (prev - (prev * current / 100.0)).toString()
             "*" -> (prev * (current / 100.0)).toString()
-            "/" -> if (current == 0.0) "Error" else (prev / (current / 100.0)).toString()
+            "/" -> if (current == 0.0) DivideByZeroMessage else (prev / (current / 100.0)).toString()
             else -> return
         }
         val formattedResult = formatNumber(result)
@@ -701,7 +738,7 @@ fun CalculatorScreen() {
             "+" -> (prev + current).toString()
             "-" -> (prev - current).toString()
             "*" -> (prev * current).toString()
-            "/" -> if (current == 0.0) "Error" else (prev / current).toString()
+            "/" -> if (current == 0.0) DivideByZeroMessage else (prev / current).toString()
             else -> return
         }
 
@@ -727,7 +764,7 @@ fun CalculatorScreen() {
     }
 
     fun setOperator(op: String) {
-        if (currentValue == "Error") return
+        if (isCalculatorError(currentValue)) return
 
         if (operator != null && !shouldResetDisplay) {
             calculate()
@@ -777,57 +814,13 @@ fun CalculatorScreen() {
         val intent = Intent(Intent.ACTION_SENDTO).apply {
             data = Uri.parse("mailto:creators.engine@gmail.com")
             putExtra(Intent.EXTRA_EMAIL, arrayOf("creators.engine@gmail.com"))
-            putExtra(Intent.EXTRA_SUBJECT, "SimpliCalc support")
+            putExtra(Intent.EXTRA_SUBJECT, "ApexCalc support")
         }
-        context.startActivity(Intent.createChooser(intent, "Contact SimpliCalc"))
+        context.startActivity(Intent.createChooser(intent, "Contact ApexCalc"))
     }
 
-    if (currentScreen != CalculatorScreenMode.CALCULATOR) {
-        BackHandler {
-            if (currentScreen == CalculatorScreenMode.UNIT_CONVERTER && selectedConverterCategoryKey != null) {
-                selectedConverterCategoryKey = null
-            } else {
-                currentScreen = CalculatorScreenMode.CALCULATOR
-            }
-        }
-    }
-
-    if (currentScreen == CalculatorScreenMode.HISTORY) {
-        HistoryScreen(
-            historyEntries = historyEntries,
-            onBack = withHaptics { currentScreen = CalculatorScreenMode.CALCULATOR },
-            onClear = withHaptics { persistHistory(emptyList()) },
-            onSelectEntry = { entry ->
-                hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                reuseHistoryEntry(entry)
-            },
-            onDeleteEntry = { entry ->
-                hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                persistHistory(historyEntries.filterNot { it.timestamp == entry.timestamp })
-            },
-            calculatorFont = calculatorTypography.uiFont
-        )
-    } else if (currentScreen == CalculatorScreenMode.PRIVACY) {
-        InfoScreen(
-            title = "Privacy Policy",
-            sections = privacyPolicySections(),
-            onBack = withHaptics { currentScreen = CalculatorScreenMode.CALCULATOR },
-            calculatorFont = calculatorTypography.uiFont
-        )
-    } else if (currentScreen == CalculatorScreenMode.ABOUT) {
-        InfoScreen(
-            title = "About",
-            sections = aboutSections(),
-            onBack = withHaptics { currentScreen = CalculatorScreenMode.CALCULATOR },
-            calculatorFont = calculatorTypography.uiFont
-        )
-    } else if (currentScreen == CalculatorScreenMode.CONTACT) {
-        ContactScreen(
-            onBack = withHaptics { currentScreen = CalculatorScreenMode.CALCULATOR },
-            onOpenMail = withHaptics(::openContactEmail),
-            calculatorFont = calculatorTypography.uiFont
-        )
-    } else if (currentScreen == CalculatorScreenMode.UNIT_CONVERTER) {
+    @Composable
+    fun RenderUnitConverterFlow() {
         val selectedCategory = converterCategories.firstOrNull { it.key == selectedConverterCategoryKey }
         if (selectedCategory == null) {
             UnitConverterScreen(
@@ -942,6 +935,61 @@ fun CalculatorScreen() {
                         persistHistoryEntry(expressionText, "Discount", note, payload)
                     }
                 )
+            } else if (selectedCategory.key == "emi") {
+                val recalledParts = decodeHistoryPayload(recalledConverterPayload.orEmpty())
+                EMICalculatorScreen(
+                    onBack = withHaptics {
+                        recalledConverterPayload = null
+                        activeHistoryTimestamp = null
+                        selectedConverterCategoryKey = null
+                    },
+                    calculatorFont = calculatorTypography.uiFont,
+                    displayFont = calculatorTypography.displayFont,
+                    formatNumber = ::formatNumber,
+                    initialLoanAmount = recalledParts.getOrNull(1) ?: "0",
+                    initialInterestRate = recalledParts.getOrNull(2) ?: "0",
+                    initialTenureMonths = recalledParts.getOrNull(3) ?: "0",
+                    initialField = recalledParts.getOrNull(4) ?: "loan",
+                    onLogReset = {
+                        activeHistoryTimestamp = null
+                        recalledConverterPayload = null
+                    },
+                    onLogUpdate = { expressionText, note, payload ->
+                        persistHistoryEntry(expressionText, "EMI", note, payload)
+                    }
+                )
+            } else if (selectedCategory.key == "loan_prepay") {
+                val recalledParts = decodeHistoryPayload(recalledConverterPayload.orEmpty())
+                LoanPrepayCalculatorScreen(
+                    onBack = withHaptics {
+                        recalledConverterPayload = null
+                        activeHistoryTimestamp = null
+                        selectedConverterCategoryKey = null
+                    },
+                    calculatorFont = calculatorTypography.uiFont,
+                    displayFont = calculatorTypography.displayFont,
+                    initialPrincipal = recalledParts.getOrNull(1) ?: "0",
+                    initialInterestRate = recalledParts.getOrNull(2) ?: "0",
+                    initialTenureMonths = recalledParts.getOrNull(3) ?: "0",
+                    initialPrepayAmount = recalledParts.getOrNull(4) ?: "0",
+                    initialField = recalledParts.getOrNull(5) ?: "principal",
+                    onLogReset = {
+                        activeHistoryTimestamp = null
+                        recalledConverterPayload = null
+                    },
+                    onLogUpdate = { expressionText, note, payload ->
+                        persistHistoryEntry(expressionText, "Loan prepay", note, payload)
+                    }
+                )
+            } else if (selectedCategory.key == "timezone") {
+                TimezoneConverterScreen(
+                    onBack = withHaptics {
+                        recalledConverterPayload = null
+                        activeHistoryTimestamp = null
+                        selectedConverterCategoryKey = null
+                    },
+                    calculatorFont = calculatorTypography.uiFont
+                )
             } else {
                 val recalledParts = decodeHistoryPayload(recalledConverterPayload.orEmpty())
                 UnitConversionDetailScreen(
@@ -969,6 +1017,137 @@ fun CalculatorScreen() {
                 )
             }
         }
+    }
+
+    if (currentScreen != CalculatorScreenMode.CALCULATOR) {
+        BackHandler {
+            if (currentScreen == CalculatorScreenMode.UNIT_CONVERTER && selectedConverterCategoryKey != null) {
+                selectedConverterCategoryKey = null
+            } else {
+                currentScreen = CalculatorScreenMode.CALCULATOR
+            }
+        }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isTabletSplitLayout =
+            maxWidth >= 900.dp &&
+                maxWidth > maxHeight &&
+                (currentScreen == CalculatorScreenMode.CALCULATOR || currentScreen == CalculatorScreenMode.UNIT_CONVERTER)
+
+        if (isTabletSplitLayout) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(AppBackgroundBrush)
+            ) {
+                EmbeddedHistoryPane(
+                    historyEntries = historyEntries,
+                    onClear = withHaptics { persistHistory(emptyList()) },
+                    onSelectEntry = { entry ->
+                        hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        reuseHistoryEntry(entry)
+                    },
+                    onDeleteEntry = { entry ->
+                        hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        persistHistory(historyEntries.filterNot { it.timestamp == entry.timestamp })
+                    },
+                    calculatorFont = calculatorTypography.uiFont,
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .weight(0.4f)
+                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .weight(0.6f)
+                ) {
+                    if (currentScreen == CalculatorScreenMode.UNIT_CONVERTER) {
+                        RenderUnitConverterFlow()
+                    } else {
+                        CalculatorHomeScreen(
+                            currentValue = currentValue,
+                            expression = expression,
+                            onOpenUnitConverter = withHaptics {
+                                recalledConverterPayload = null
+                                activeHistoryTimestamp = null
+                                selectedConverterCategoryKey = null
+                                currentScreen = CalculatorScreenMode.UNIT_CONVERTER
+                            },
+                            activeOperator = operator,
+                            onOpenPrivacy = withHaptics { currentScreen = CalculatorScreenMode.PRIVACY },
+                            onOpenAbout = withHaptics { currentScreen = CalculatorScreenMode.ABOUT },
+                            onContact = withHaptics { currentScreen = CalculatorScreenMode.CONTACT },
+                            onOpenHistory = {},
+                            onClearAll = withHaptics(::smartClear),
+                            onDeleteLastDigit = withHaptics(::deleteLastDigit),
+                            onDeleteAllDigits = withHaptics(::clearCurrentNumber),
+                            onToggleSign = withHaptics(::toggleSign),
+                            onOperator = { value ->
+                                hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                setOperator(value)
+                            },
+                            onPercent = withHaptics(::applyPercent),
+                            onAppendNumber = { value ->
+                                hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                appendNumber(value)
+                            },
+                            onAppendDecimal = withHaptics(::appendDecimal),
+                            onCalculate = withHaptics(::calculate),
+                            onCopyResult = withHaptics {
+                                coroutineScope.launch {
+                                    clipboard.setClipEntry(
+                                        ClipEntry(
+                                            ClipData.newPlainText("calculator_calculation", copyableCalculation())
+                                        )
+                                    )
+                                }
+                            },
+                            formatNumber = ::formatNumber,
+                            calculatorFont = calculatorTypography.uiFont,
+                            displayFont = calculatorTypography.displayFont
+                        )
+                    }
+                }
+            }
+        } else if (currentScreen == CalculatorScreenMode.HISTORY) {
+        HistoryScreen(
+            historyEntries = historyEntries,
+            onBack = withHaptics { currentScreen = CalculatorScreenMode.CALCULATOR },
+            onClear = withHaptics { persistHistory(emptyList()) },
+            onSelectEntry = { entry ->
+                hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                reuseHistoryEntry(entry)
+            },
+            onDeleteEntry = { entry ->
+                hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                persistHistory(historyEntries.filterNot { it.timestamp == entry.timestamp })
+            },
+            calculatorFont = calculatorTypography.uiFont
+        )
+    } else if (currentScreen == CalculatorScreenMode.PRIVACY) {
+        InfoScreen(
+            title = "Privacy Policy",
+            sections = privacyPolicySections(),
+            onBack = withHaptics { currentScreen = CalculatorScreenMode.CALCULATOR },
+            calculatorFont = calculatorTypography.uiFont
+        )
+    } else if (currentScreen == CalculatorScreenMode.ABOUT) {
+        InfoScreen(
+            title = "About",
+            sections = aboutSections(),
+            onBack = withHaptics { currentScreen = CalculatorScreenMode.CALCULATOR },
+            calculatorFont = calculatorTypography.uiFont
+        )
+    } else if (currentScreen == CalculatorScreenMode.CONTACT) {
+        ContactScreen(
+            onBack = withHaptics { currentScreen = CalculatorScreenMode.CALCULATOR },
+            onOpenMail = withHaptics(::openContactEmail),
+            calculatorFont = calculatorTypography.uiFont
+        )
+    } else if (currentScreen == CalculatorScreenMode.UNIT_CONVERTER) {
+        RenderUnitConverterFlow()
     } else {
         CalculatorHomeScreen(
             currentValue = currentValue,
@@ -1013,6 +1192,7 @@ fun CalculatorScreen() {
             displayFont = calculatorTypography.displayFont
         )
     }
+    }
 }
 
 private enum class CalculatorScreenMode {
@@ -1050,11 +1230,11 @@ private fun normalizeSearchText(value: String): String {
 private fun privacyPolicySections(): List<InfoSection> = listOf(
     InfoSection(
         heading = "Overview",
-        body = "SimpliCalc is designed as an offline calculator for everyday math. It works without account sign-in, cloud sync, or ads."
+        body = "ApexCalc is designed as an offline calculator for everyday math. It works without account sign-in, cloud sync, or ads."
     ),
     InfoSection(
         heading = "Data collection",
-        body = "SimpliCalc does not collect personal information, analytics data, location data, contacts, or payment information."
+        body = "ApexCalc does not collect personal information, analytics data, location data, contacts, or payment information."
     ),
     InfoSection(
         heading = "On-device storage",
@@ -1062,18 +1242,18 @@ private fun privacyPolicySections(): List<InfoSection> = listOf(
     ),
     InfoSection(
         heading = "Clipboard use",
-        body = "When you tap copy result, SimpliCalc places the visible result on your device clipboard. This happens only when you choose to use that action."
+        body = "When you tap copy result, ApexCalc places the visible result on your device clipboard. This happens only when you choose to use that action."
     ),
     InfoSection(
         heading = "Sharing and retention",
-        body = "SimpliCalc does not share your data with third parties. Stored history remains on your device until you clear it manually or uninstall the app."
+        body = "ApexCalc does not share your data with third parties. Stored history remains on your device until you clear it manually or uninstall the app."
     )
 )
 
 private fun aboutSections(): List<InfoSection> = listOf(
     InfoSection(
-        heading = "SimpliCalc",
-        body = "SimpliCalc is a lightweight Android calculator focused on fast everyday use, clear visual feedback, and a persistent reusable log."
+        heading = "ApexCalc",
+        body = "ApexCalc is a lightweight Android calculator focused on fast everyday use, clear visual feedback, and a persistent reusable log."
     ),
     InfoSection(
         heading = "Features",
@@ -1245,13 +1425,16 @@ private fun CalculatorHomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    UtilityIconButton(
+                    UtilityTextButton(
+                    label = "Convertors",
                         onClick = onOpenUnitConverter,
+                        textSize = if (isSmallScreen) 11.sp else 12.sp,
                         height = if (isSmallScreen) 28.dp else 32.dp,
-                        width = if (isSmallScreen) 34.dp else 40.dp,
-                        contentColor = WarmText.copy(alpha = 0.88f),
-                        imageVector = Icons.Outlined.GridView,
-                        contentDescription = "Unit converter"
+                        width = if (isSmallScreen) 88.dp else 104.dp,
+                        calculatorFont = calculatorFont,
+                        contentColor = WarmText,
+                        removeBackground = true,
+                        borderColor = AccentBorder
                     )
                     UtilityIconButton(
                         onClick = onOpenHistory,
@@ -1685,6 +1868,238 @@ private fun HistoryScreen(
     }
 }
 
+@Composable
+private fun EmbeddedHistoryPane(
+    historyEntries: List<CalculatorHistoryEntry>,
+    onClear: () -> Unit,
+    onSelectEntry: (CalculatorHistoryEntry) -> Unit,
+    onDeleteEntry: (CalculatorHistoryEntry) -> Unit,
+    calculatorFont: FontFamily,
+    modifier: Modifier = Modifier
+) {
+    BoxWithConstraints(
+        modifier = modifier
+            .background(AppBackgroundBrush)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        val compactSide = if (maxWidth < maxHeight) maxWidth else maxHeight
+        val outerPadding = (compactSide * 0.045f).coerceIn(16.dp, 24.dp)
+        val titleSize = if (compactSide < 360.dp) 22.sp else 26.sp
+        val itemSize = if (compactSide < 360.dp) 14.sp else 16.sp
+        val metaSize = if (compactSide < 360.dp) 11.sp else 13.sp
+        val actionHeight = if (compactSide < 360.dp) 28.dp else 31.dp
+        val actionWidth = if (compactSide < 360.dp) 110.dp else 124.dp
+        var searchQuery by remember { mutableStateOf("") }
+        val filteredEntries = remember(historyEntries, searchQuery) {
+            val query = searchQuery.trim()
+            if (query.isBlank()) {
+                historyEntries
+            } else {
+                val normalizedQuery = normalizeSearchText(query)
+                historyEntries.filter { entry ->
+                    val rawMatch = entry.expression.contains(query, ignoreCase = true)
+                    val normalizedMatch = normalizeSearchText(entry.expression).contains(normalizedQuery)
+                    val rawCategoryMatch = entry.category.contains(query, ignoreCase = true)
+                    val rawNoteMatch = entry.note.contains(query, ignoreCase = true)
+                    val normalizedCategoryMatch = normalizeSearchText(entry.category).contains(normalizedQuery)
+                    val normalizedNoteMatch = normalizeSearchText(entry.note).contains(normalizedQuery)
+                    rawMatch || normalizedMatch || rawCategoryMatch || rawNoteMatch || normalizedCategoryMatch || normalizedNoteMatch
+                }
+            }
+        }
+        val groupedEntries = remember(filteredEntries) {
+            filteredEntries.groupBy { historyGroupLabel(it.timestamp) }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(outerPadding)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Log",
+                    color = WarmText,
+                    fontSize = titleSize,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = calculatorFont
+                )
+
+                UtilityTextButton(
+                    label = "Clear all",
+                    onClick = onClear,
+                    textSize = metaSize,
+                    height = actionHeight,
+                    width = actionWidth,
+                    calculatorFont = calculatorFont,
+                    contentColor = DangerText
+                )
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            TextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                placeholder = {
+                    Text(
+                        text = "Search history",
+                        color = SoftText.copy(alpha = 0.42f),
+                        fontSize = metaSize,
+                        fontFamily = calculatorFont
+                    )
+                },
+                textStyle = androidx.compose.ui.text.TextStyle(
+                    color = Color.White,
+                    fontSize = metaSize,
+                    fontFamily = calculatorFont
+                ),
+                shape = RoundedCornerShape(18.dp),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = SurfaceColor,
+                    unfocusedContainerColor = SurfaceColor,
+                    disabledContainerColor = SurfaceColor,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent,
+                    cursorColor = AccentBorder
+                )
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            if (filteredEntries.isEmpty()) {
+                Text(
+                    text = if (historyEntries.isEmpty()) "No calculations yet" else "No matching calculations",
+                    color = SoftText.copy(alpha = 0.72f),
+                    fontSize = itemSize,
+                    fontFamily = calculatorFont
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    groupedEntries.forEach { (groupLabel, entriesInGroup) ->
+                        item {
+                            Text(
+                                text = groupLabel,
+                                color = AccentBorder,
+                                fontSize = metaSize,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = calculatorFont
+                            )
+                        }
+
+                        items(entriesInGroup) { entry ->
+                            val interactionSource = remember { MutableInteractionSource() }
+                            val isPressed by interactionSource.collectIsPressedAsState()
+                            val scale by animateFloatAsState(
+                                targetValue = if (isPressed) 0.98f else 1f,
+                                animationSpec = spring(stiffness = 720f, dampingRatio = 0.74f),
+                                label = "tablet_history_item_scale"
+                            )
+
+                            Button(
+                                onClick = { onSelectEntry(entry) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer {
+                                        scaleX = scale
+                                        scaleY = scale
+                                    }
+                                    .background(
+                                        brush = Brush.verticalGradient(
+                                            listOf(Color(0xFF303238), Color(0xFF1A1C21))
+                                        ),
+                                        shape = RoundedCornerShape(18.dp)
+                                    ),
+                                shape = RoundedCornerShape(18.dp),
+                                border = BorderStroke(1.dp, SubtleBorder),
+                                contentPadding = PaddingValues(16.dp, 14.dp),
+                                interactionSource = interactionSource,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color.Transparent,
+                                    contentColor = Color.White
+                                )
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = entry.category,
+                                            color = AccentBorder,
+                                            fontSize = metaSize,
+                                            fontWeight = FontWeight.Medium,
+                                            fontFamily = calculatorFont
+                                        )
+                                        Text(
+                                            text = "Tap to Recall",
+                                            color = AccentBorder,
+                                            fontSize = metaSize,
+                                            fontFamily = calculatorFont
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = entry.expression,
+                                        color = WarmText,
+                                        fontSize = itemSize,
+                                        fontWeight = FontWeight.Normal,
+                                        fontFamily = calculatorFont
+                                    )
+                                    if (entry.note.isNotBlank()) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(
+                                            text = entry.note,
+                                            color = SoftText.copy(alpha = 0.78f),
+                                            fontSize = metaSize,
+                                            fontFamily = calculatorFont
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = historyTimeLabel(entry.timestamp),
+                                            color = SoftText.copy(alpha = 0.52f),
+                                            fontSize = metaSize,
+                                            fontFamily = calculatorFont
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Outlined.DeleteOutline,
+                                            contentDescription = "Delete entry",
+                                            tint = DangerText.copy(alpha = 0.92f),
+                                            modifier = Modifier
+                                                .clickable(
+                                                    interactionSource = remember { MutableInteractionSource() },
+                                                    indication = null
+                                                ) { onDeleteEntry(entry) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 private data class InfoSection(
     val heading: String,
     val body: String
@@ -1707,9 +2122,16 @@ private data class UnitConversionCategory(
     val key: String,
     val title: String,
     val icon: ImageVector,
+    val badgeText: String? = null,
     val units: List<ConversionUnit>,
     val defaultFromIndex: Int = 0,
     val defaultToIndex: Int = 1
+)
+
+private data class TimezoneCountry(
+    val code: String,
+    val name: String,
+    val zoneId: String
 )
 
 private fun linearUnit(label: String, symbol: String, factorToBase: Double): ConversionUnit {
@@ -1811,6 +2233,7 @@ private fun unitConversionCategories(currencyRatesPerEuro: Map<String, Double> =
                 linearUnit("Hectare", "ha", 10_000.0),
                 linearUnit("Square kilometre", "km²", 1_000_000.0),
                 linearUnit("Acre", "ac", 4046.8564224),
+                linearUnit("Cent", "cent", 40.468564224),
                 linearUnit("Square foot", "ft²", 0.09290304),
                 linearUnit("Square yard", "yd²", 0.83612736),
                 linearUnit("Square mile", "mi²", 2_589_988.110336)
@@ -1939,6 +2362,24 @@ private fun unitConversionCategories(currencyRatesPerEuro: Map<String, Double> =
             defaultToIndex = 0
         ),
         UnitConversionCategory(
+            key = "emi",
+            title = "EMI",
+            icon = Icons.Outlined.Timer,
+            badgeText = "EMI",
+            units = emptyList(),
+            defaultFromIndex = 0,
+            defaultToIndex = 0
+        ),
+        UnitConversionCategory(
+            key = "loan_prepay",
+            title = "Loan prepay",
+            icon = Icons.Outlined.Timer,
+            badgeText = "EMI",
+            units = emptyList(),
+            defaultFromIndex = 0,
+            defaultToIndex = 0
+        ),
+        UnitConversionCategory(
             key = "pressure",
             title = "Pressure",
             icon = Icons.Outlined.Timer,
@@ -1965,8 +2406,16 @@ private fun unitConversionCategories(currencyRatesPerEuro: Map<String, Double> =
             ),
             defaultFromIndex = 0,
             defaultToIndex = 2
+        ),
+        UnitConversionCategory(
+            key = "timezone",
+            title = "Timezone",
+            icon = Icons.Outlined.Public,
+            units = emptyList(),
+            defaultFromIndex = 0,
+            defaultToIndex = 0
         )
-    )
+    ).sortedBy { it.title }
 }
 
 private data class CalculatorTypography(
@@ -2127,7 +2576,7 @@ private fun UnitConverterScreen(
         val gridGap = (compactSide * 0.024f).coerceIn(8.dp, 12.dp)
         val titleSize = if (compactSide < 360.dp) 19.sp else 23.sp
         val labelSize = if (compactSide < 360.dp) 11.sp else 13.sp
-        val cardHeight = if (compactSide < 360.dp) 110.dp else 132.dp
+        val cardHeight = if (compactSide < 360.dp) 100.dp else 120.dp
         val iconSize = if (compactSide < 360.dp) 24.dp else 28.dp
         val badgeSize = if (compactSide < 360.dp) 36.dp else 42.dp
 
@@ -2195,14 +2644,24 @@ private fun UnitConverterScreen(
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    imageVector = category.icon,
-                                    contentDescription = category.title,
-                                    tint = WarmText.copy(alpha = 0.96f),
-                                    modifier = Modifier
-                                        .width(iconSize)
-                                        .height(iconSize)
-                                )
+                                if (category.badgeText != null) {
+                                    Text(
+                                        text = category.badgeText,
+                                        color = WarmText.copy(alpha = 0.96f),
+                                        fontSize = if (compactSide < 360.dp) 11.sp else 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        fontFamily = calculatorFont
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = category.icon,
+                                        contentDescription = category.title,
+                                        tint = WarmText.copy(alpha = 0.96f),
+                                        modifier = Modifier
+                                            .width(iconSize)
+                                            .height(iconSize)
+                                    )
+                                }
                             }
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
@@ -2379,20 +2838,57 @@ private fun UnitConversionDetailScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
+        val usesRefinedUnitScreen = category.key in setOf(
+            "area",
+            "currency",
+            "data",
+            "length",
+            "power",
+            "speed",
+            "pressure",
+            "temperature",
+            "volume",
+            "weight"
+        )
         val compactSide = if (maxWidth < maxHeight) maxWidth else maxHeight
         val outerPadding = (compactSide * 0.05f).coerceIn(16.dp, 24.dp)
-        val topGap = (compactSide * 0.04f).coerceIn(12.dp, 20.dp)
+        val topGap = if (usesRefinedUnitScreen) {
+            (compactSide * 0.032f).coerceIn(10.dp, 16.dp)
+        } else {
+            (compactSide * 0.04f).coerceIn(12.dp, 20.dp)
+        }
         val keypadGap = (compactSide * 0.022f).coerceIn(8.dp, 12.dp)
-        val numberButtonSize = if (compactSide < 360.dp) 74.dp else 86.dp
+        val numberButtonSize = if (compactSide < 360.dp) 86.dp else 92.dp
         val sideButtonWidth = numberButtonSize
         val titleSize = if (compactSide < 360.dp) 18.sp else 21.sp
-        val unitLabelSize = if (compactSide < 360.dp) 12.sp else 14.sp
-        val valueSize = if (compactSide < 360.dp) 22.sp else 26.sp
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(outerPadding)
-        ) {
+        val unitLabelSize = if (usesRefinedUnitScreen) {
+            if (compactSide < 360.dp) 11.sp else 12.sp
+        } else {
+            if (compactSide < 360.dp) 12.sp else 14.sp
+        }
+        val valueSize = if (usesRefinedUnitScreen) {
+            if (compactSide < 360.dp) 20.sp else 22.sp
+        } else {
+            if (compactSide < 360.dp) 22.sp else 26.sp
+        }
+        val cardCornerRadius = if (usesRefinedUnitScreen) 18.dp else 24.dp
+        val cardBackgroundBrush = if (usesRefinedUnitScreen) {
+            Brush.verticalGradient(listOf(SurfaceColor, SurfaceColor))
+        } else {
+            PanelBrush
+        }
+        val cardVerticalPadding = if (usesRefinedUnitScreen) 13.dp else 16.dp
+        val cardValueTopSpacing = if (usesRefinedUnitScreen) 9.dp else 12.dp
+        val dropdownWidth = if (usesRefinedUnitScreen) {
+            (maxWidth - outerPadding * 2 - 4.dp).coerceAtLeast(220.dp)
+        } else {
+            Dp.Unspecified
+        }
+        val dropdownItemFontSize = if (usesRefinedUnitScreen) 13.sp else unitLabelSize
+        val dropdownCornerRadius = if (usesRefinedUnitScreen) 16.dp else 12.dp
+        val dropdownTopOffset = 6.dp
+        val contentScrollState = rememberScrollState()
+        val topContent: @Composable ColumnScope.() -> Unit = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -2425,6 +2921,22 @@ private fun UnitConversionDetailScreen(
                 valueSize = valueSize,
                 valueColor = if (activeInputSide == "from") AccentBorder else WarmText,
                 isActive = activeInputSide == "from",
+                cornerRadius = cardCornerRadius,
+                backgroundBrush = cardBackgroundBrush,
+                cardVerticalPadding = cardVerticalPadding,
+                valueTopSpacing = cardValueTopSpacing,
+                menuWidth = dropdownWidth,
+                menuItemFontSize = dropdownItemFontSize,
+                menuCornerRadius = dropdownCornerRadius,
+                menuAlignToCardStart = usesRefinedUnitScreen,
+                menuTopOffset = dropdownTopOffset,
+                menuItemContentPadding = if (usesRefinedUnitScreen) {
+                    PaddingValues(horizontal = 12.dp, vertical = 0.dp)
+                } else {
+                    PaddingValues(horizontal = 12.dp, vertical = 0.dp)
+                },
+                menuItemMinHeight = if (usesRefinedUnitScreen) 36.dp else 48.dp,
+                menuBorderColor = if (expandedMenu == 0 && usesRefinedUnitScreen) AccentBorder else SubtleBorder.copy(alpha = 0.9f),
                 onActivate = {
                     if (activeInputSide != "from") {
                         inputValue = editableValueString(fromUnit.fromBase(toUnit.toBase(parsedValue)))
@@ -2466,6 +2978,22 @@ private fun UnitConversionDetailScreen(
                 valueSize = valueSize,
                 valueColor = if (activeInputSide == "to") AccentBorder else WarmText,
                 isActive = activeInputSide == "to",
+                cornerRadius = cardCornerRadius,
+                backgroundBrush = cardBackgroundBrush,
+                cardVerticalPadding = cardVerticalPadding,
+                valueTopSpacing = cardValueTopSpacing,
+                menuWidth = dropdownWidth,
+                menuItemFontSize = dropdownItemFontSize,
+                menuCornerRadius = dropdownCornerRadius,
+                menuAlignToCardStart = usesRefinedUnitScreen,
+                menuTopOffset = dropdownTopOffset,
+                menuItemContentPadding = if (usesRefinedUnitScreen) {
+                    PaddingValues(horizontal = 12.dp, vertical = 0.dp)
+                } else {
+                    PaddingValues(horizontal = 12.dp, vertical = 0.dp)
+                },
+                menuItemMinHeight = if (usesRefinedUnitScreen) 36.dp else 48.dp,
+                menuBorderColor = if (expandedMenu == 1 && usesRefinedUnitScreen) AccentBorder else SubtleBorder.copy(alpha = 0.9f),
                 onActivate = {
                     if (activeInputSide != "to") {
                         inputValue = editableValueString(toUnit.fromBase(fromUnit.toBase(parsedValue)))
@@ -2543,8 +3071,10 @@ private fun UnitConversionDetailScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(22.dp))
+        }
 
+        val keypadContent: @Composable () -> Unit = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(keypadGap)
@@ -2616,6 +3146,34 @@ private fun UnitConversionDetailScreen(
                 }
             }
         }
+
+        if (usesRefinedUnitScreen) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(outerPadding)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(contentScrollState)
+                ) {
+                    topContent()
+                }
+                keypadContent()
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(contentScrollState)
+                    .padding(outerPadding)
+            ) {
+                topContent()
+                keypadContent()
+            }
+        }
     }
 }
 
@@ -2666,7 +3224,17 @@ private fun MileageCalculatorScreen(
             .setScale(4, RoundingMode.HALF_UP)
             .stripTrailingZeros()
             .toPlainString()
-        return formatNumber(rounded)
+        return rounded
+    }
+
+    fun formatPlain(raw: String): String {
+        val cleaned = raw.removePrefix("+").trim()
+        val parseable = if (cleaned.endsWith(".")) cleaned.dropLast(1) else cleaned
+        val number = parseable.toDoubleOrNull() ?: return raw
+        val rounded = BigDecimal.valueOf(number)
+            .stripTrailingZeros()
+            .toPlainString()
+        return if (raw.endsWith(".") && !rounded.contains(".")) "$rounded." else rounded
     }
 
     fun recordHistory(
@@ -2771,14 +3339,20 @@ private fun MileageCalculatorScreen(
         val outerPadding = (compactSide * 0.05f).coerceIn(16.dp, 24.dp)
         val topGap = (compactSide * 0.04f).coerceIn(12.dp, 20.dp)
         val keypadGap = (compactSide * 0.022f).coerceIn(8.dp, 12.dp)
-        val numberButtonSize = if (compactSide < 360.dp) 74.dp else 86.dp
+        val numberButtonSize = if (compactSide < 360.dp) 86.dp else 92.dp
         val sideButtonWidth = numberButtonSize
         val titleSize = if (compactSide < 360.dp) 18.sp else 21.sp
         val unitLabelSize = if (compactSide < 360.dp) 12.sp else 14.sp
         val valueSize = if (compactSide < 360.dp) 22.sp else 26.sp
+        val mileageCardCornerRadius = 18.dp
+        val mileageCardBackgroundBrush = Brush.verticalGradient(listOf(SurfaceColor, SurfaceColor))
+        val mileageCardVerticalPadding = 13.dp
+        val mileageCardValueTopSpacing = 9.dp
+        val contentScrollState = rememberScrollState()
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .verticalScroll(contentScrollState)
                 .padding(outerPadding)
         ) {
             Row(
@@ -2822,6 +3396,10 @@ private fun MileageCalculatorScreen(
                     unitLabelSize = unitLabelSize,
                     valueSize = valueSize,
                     height = 106.dp,
+                    cornerRadius = mileageCardCornerRadius,
+                    backgroundBrush = mileageCardBackgroundBrush,
+                    cardVerticalPadding = mileageCardVerticalPadding,
+                    valueTopSpacing = mileageCardValueTopSpacing,
                     modifier = Modifier.weight(1f)
                 )
                 MileageInputCard(
@@ -2837,6 +3415,10 @@ private fun MileageCalculatorScreen(
                     unitLabelSize = unitLabelSize,
                     valueSize = valueSize,
                     height = 106.dp,
+                    cornerRadius = mileageCardCornerRadius,
+                    backgroundBrush = mileageCardBackgroundBrush,
+                    cardVerticalPadding = mileageCardVerticalPadding,
+                    valueTopSpacing = mileageCardValueTopSpacing,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -2858,6 +3440,10 @@ private fun MileageCalculatorScreen(
                     unitLabelSize = unitLabelSize,
                     valueSize = valueSize,
                     height = 106.dp,
+                    cornerRadius = mileageCardCornerRadius,
+                    backgroundBrush = mileageCardBackgroundBrush,
+                    cardVerticalPadding = mileageCardVerticalPadding,
+                    valueTopSpacing = mileageCardValueTopSpacing,
                     modifier = Modifier.weight(1f)
                 )
                 MileageOutputCard(
@@ -2868,6 +3454,10 @@ private fun MileageCalculatorScreen(
                     unitLabelSize = unitLabelSize,
                     valueSize = valueSize,
                     height = 106.dp,
+                    cornerRadius = mileageCardCornerRadius,
+                    backgroundBrush = mileageCardBackgroundBrush,
+                    cardVerticalPadding = mileageCardVerticalPadding,
+                    valueTopSpacing = mileageCardValueTopSpacing,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -2880,12 +3470,14 @@ private fun MileageCalculatorScreen(
                 unitLabelSize = unitLabelSize,
                 valueSize = valueSize,
                 height = 110.dp,
+                cornerRadius = mileageCardCornerRadius,
+                backgroundBrush = mileageCardBackgroundBrush,
+                cardVerticalPadding = mileageCardVerticalPadding,
+                valueTopSpacing = mileageCardValueTopSpacing,
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.weight(1f))
-
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(22.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2959,6 +3551,7 @@ private fun MileageCalculatorScreen(
             }
             Spacer(modifier = Modifier.height(8.dp))
         }
+
     }
 }
 
@@ -2973,22 +3566,27 @@ private fun MileageInputCard(
     calculatorFont: FontFamily,
     displayFont: FontFamily,
     unitLabelSize: TextUnit,
-    valueSize: TextUnit
+    valueSize: TextUnit,
+    helperText: String? = null,
+    cornerRadius: Dp = 24.dp,
+    backgroundBrush: Brush = PanelBrush,
+    cardVerticalPadding: Dp = 16.dp,
+    valueTopSpacing: Dp = 10.dp
 ) {
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
             .combinedClickable(onClick = onClick),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(cornerRadius),
         color = Color.Transparent,
         border = BorderStroke(1.dp, if (isActive) AccentBorder else SubtleBorder.copy(alpha = 0.72f))
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(PanelBrush, RoundedCornerShape(24.dp))
-                .padding(horizontal = 16.dp, vertical = 16.dp)
+                .background(backgroundBrush, RoundedCornerShape(cornerRadius))
+                .padding(horizontal = 16.dp, vertical = cardVerticalPadding)
         ) {
             Text(
                 text = title,
@@ -2997,7 +3595,7 @@ private fun MileageInputCard(
                 fontWeight = FontWeight.Medium,
                 fontFamily = calculatorFont
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(valueTopSpacing))
                 Text(
                     text = value,
                     color = if (isActive) AccentBorder else WarmText,
@@ -3007,6 +3605,17 @@ private fun MileageInputCard(
                     fontFamily = calculatorFont,
                     maxLines = 1
                 )
+            helperText?.takeIf { it.isNotBlank() }?.let {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = it,
+                    color = SoftText.copy(alpha = 0.72f),
+                    fontSize = (unitLabelSize.value - 1).coerceAtLeast(10f).sp,
+                    fontWeight = FontWeight.Normal,
+                    fontFamily = calculatorFont,
+                    maxLines = 1
+                )
+            }
         }
     }
 }
@@ -3020,21 +3629,25 @@ private fun MileageOutputCard(
     calculatorFont: FontFamily,
     displayFont: FontFamily,
     unitLabelSize: TextUnit,
-    valueSize: TextUnit
+    valueSize: TextUnit,
+    cornerRadius: Dp = 24.dp,
+    backgroundBrush: Brush = PanelBrush,
+    cardVerticalPadding: Dp = 16.dp,
+    valueTopSpacing: Dp = 10.dp
 ) {
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .height(height),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(cornerRadius),
         color = Color.Transparent,
         border = BorderStroke(1.dp, SubtleBorder.copy(alpha = 0.72f))
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(PanelBrush, RoundedCornerShape(24.dp))
-                .padding(horizontal = 16.dp, vertical = 16.dp)
+                .background(backgroundBrush, RoundedCornerShape(cornerRadius))
+                .padding(horizontal = 16.dp, vertical = cardVerticalPadding)
         ) {
             Text(
                 text = title,
@@ -3043,7 +3656,7 @@ private fun MileageOutputCard(
                 fontWeight = FontWeight.Medium,
                 fontFamily = calculatorFont
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(valueTopSpacing))
             Text(
                 text = value,
                 color = WarmText,
@@ -3100,7 +3713,17 @@ private fun DiscountCalculatorScreen(
             .setScale(4, RoundingMode.HALF_UP)
             .stripTrailingZeros()
             .toPlainString()
-        return formatNumber(rounded)
+        return rounded
+    }
+
+    fun formatPlain(raw: String): String {
+        val cleaned = raw.removePrefix("+").trim()
+        val parseable = if (cleaned.endsWith(".")) cleaned.dropLast(1) else cleaned
+        val number = parseable.toDoubleOrNull() ?: return raw
+        val rounded = BigDecimal.valueOf(number)
+            .stripTrailingZeros()
+            .toPlainString()
+        return if (raw.endsWith(".") && !rounded.contains(".")) "$rounded." else rounded
     }
 
     fun recordHistory(
@@ -3182,19 +3805,20 @@ private fun DiscountCalculatorScreen(
     ) {
         val compactSide = if (maxWidth < maxHeight) maxWidth else maxHeight
         val outerPadding = (compactSide * 0.05f).coerceIn(16.dp, 24.dp)
-        val topGap = (compactSide * 0.04f).coerceIn(12.dp, 20.dp)
+        val topGap = (compactSide * 0.032f).coerceIn(10.dp, 16.dp)
         val keypadGap = (compactSide * 0.022f).coerceIn(8.dp, 12.dp)
-        val numberButtonSize = if (compactSide < 360.dp) 74.dp else 86.dp
+        val numberButtonSize = if (compactSide < 360.dp) 86.dp else 92.dp
         val sideButtonWidth = numberButtonSize
         val titleSize = if (compactSide < 360.dp) 18.sp else 21.sp
-        val unitLabelSize = if (compactSide < 360.dp) 12.sp else 14.sp
-        val valueSize = if (compactSide < 360.dp) 22.sp else 26.sp
+        val unitLabelSize = if (compactSide < 360.dp) 11.sp else 12.sp
+        val valueSize = if (compactSide < 360.dp) 20.sp else 22.sp
+        val discountCardCornerRadius = 18.dp
+        val discountCardBackgroundBrush = Brush.verticalGradient(listOf(SurfaceColor, SurfaceColor))
+        val discountCardVerticalPadding = 13.dp
+        val discountCardValueTopSpacing = 9.dp
+        val contentScrollState = rememberScrollState()
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(outerPadding)
-        ) {
+        val topContent: @Composable ColumnScope.() -> Unit = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -3236,6 +3860,10 @@ private fun DiscountCalculatorScreen(
                     unitLabelSize = unitLabelSize,
                     valueSize = valueSize,
                     height = 106.dp,
+                    cornerRadius = discountCardCornerRadius,
+                    backgroundBrush = discountCardBackgroundBrush,
+                    cardVerticalPadding = discountCardVerticalPadding,
+                    valueTopSpacing = discountCardValueTopSpacing,
                     modifier = Modifier.weight(1f)
                 )
                 MileageInputCard(
@@ -3251,6 +3879,10 @@ private fun DiscountCalculatorScreen(
                     unitLabelSize = unitLabelSize,
                     valueSize = valueSize,
                     height = 106.dp,
+                    cornerRadius = discountCardCornerRadius,
+                    backgroundBrush = discountCardBackgroundBrush,
+                    cardVerticalPadding = discountCardVerticalPadding,
+                    valueTopSpacing = discountCardValueTopSpacing,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -3265,6 +3897,10 @@ private fun DiscountCalculatorScreen(
                 unitLabelSize = unitLabelSize,
                 valueSize = valueSize,
                 height = 110.dp,
+                cornerRadius = discountCardCornerRadius,
+                backgroundBrush = discountCardBackgroundBrush,
+                cardVerticalPadding = discountCardVerticalPadding,
+                valueTopSpacing = discountCardValueTopSpacing,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -3286,9 +3922,457 @@ private fun DiscountCalculatorScreen(
                 fontFamily = calculatorFont
             )
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(22.dp))
+        }
 
-            Spacer(modifier = Modifier.height(18.dp))
+        val keypadContent: @Composable () -> Unit = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(keypadGap)
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(keypadGap)
+                ) {
+                    ConversionKeypadRow(
+                        labels = listOf("7", "8", "9"),
+                        buttonWidth = numberButtonSize,
+                        buttonHeight = numberButtonSize,
+                        buttonGap = keypadGap,
+                        calculatorFont = calculatorFont,
+                        onTap = ::appendToken
+                    )
+                    ConversionKeypadRow(
+                        labels = listOf("4", "5", "6"),
+                        buttonWidth = numberButtonSize,
+                        buttonHeight = numberButtonSize,
+                        buttonGap = keypadGap,
+                        calculatorFont = calculatorFont,
+                        onTap = ::appendToken
+                    )
+                    ConversionKeypadRow(
+                        labels = listOf("1", "2", "3"),
+                        buttonWidth = numberButtonSize,
+                        buttonHeight = numberButtonSize,
+                        buttonGap = keypadGap,
+                        calculatorFont = calculatorFont,
+                        onTap = ::appendToken
+                    )
+                    ConversionKeypadRow(
+                        labels = listOf("00", "0", "."),
+                        buttonWidth = numberButtonSize,
+                        buttonHeight = numberButtonSize,
+                        buttonGap = keypadGap,
+                        calculatorFont = calculatorFont,
+                        onTap = { token ->
+                            if (token == ".") appendDecimal() else appendToken(token)
+                        }
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.width(sideButtonWidth),
+                    verticalArrangement = Arrangement.spacedBy(keypadGap)
+                ) {
+                    ConversionTallButton(
+                        label = "AC",
+                        onClick = ::clearAll,
+                        height = numberButtonSize * 2 + keypadGap,
+                        width = sideButtonWidth,
+                        calculatorFont = calculatorFont,
+                        textColor = DangerText,
+                        brush = SpecialBrush,
+                        borderColor = DangerBorder
+                    )
+                    ConversionTallButton(
+                        label = "\u232B",
+                        onClick = ::deleteLast,
+                        height = numberButtonSize * 2 + keypadGap,
+                        width = sideButtonWidth,
+                        calculatorFont = calculatorFont,
+                        textColor = WarmText,
+                        brush = UtilityBrush,
+                        borderColor = SubtleBorder
+                    )
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(outerPadding)
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(contentScrollState)
+            ) {
+                topContent()
+            }
+            keypadContent()
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun EMICalculatorScreen(
+    onBack: () -> Unit,
+    calculatorFont: FontFamily,
+    displayFont: FontFamily,
+    formatNumber: (String) -> String,
+    initialLoanAmount: String = "0",
+    initialInterestRate: String = "0",
+    initialTenureMonths: String = "0",
+    initialField: String = "loan",
+    onLogReset: () -> Unit = {},
+    onLogUpdate: (String, String, String) -> Unit = { _, _, _ -> }
+) {
+    var loanAmount by remember(initialLoanAmount) { mutableStateOf(initialLoanAmount) }
+    var interestRate by remember(initialInterestRate) { mutableStateOf(initialInterestRate) }
+    var tenureMonths by remember(initialTenureMonths) { mutableStateOf(initialTenureMonths) }
+    var activeField by remember(initialField) { mutableStateOf(initialField) }
+    var shouldReplaceOnNextInput by remember(initialField) { mutableStateOf(false) }
+
+    fun parseValue(raw: String): Double {
+        val cleaned = raw.removePrefix("+").trim()
+        val parseable = if (cleaned.endsWith(".")) cleaned.dropLast(1) else cleaned
+        return parseable.toDoubleOrNull() ?: 0.0
+    }
+
+    fun activeText(): String {
+        return when (activeField) {
+            "loan" -> loanAmount
+            "rate" -> interestRate
+            else -> tenureMonths
+        }
+    }
+
+    fun setActiveText(value: String) {
+        when (activeField) {
+            "loan" -> loanAmount = value
+            "rate" -> interestRate = value
+            else -> tenureMonths = value
+        }
+    }
+
+    fun formatComputed(value: Double): String {
+        if (!value.isFinite()) return "Error"
+        val rounded = BigDecimal.valueOf(value)
+            .setScale(4, RoundingMode.HALF_UP)
+            .stripTrailingZeros()
+            .toPlainString()
+        return rounded
+    }
+
+    fun formatPlain(raw: String): String {
+        val cleaned = raw.removePrefix("+").trim()
+        val parseable = if (cleaned.endsWith(".")) cleaned.dropLast(1) else cleaned
+        val number = parseable.toDoubleOrNull() ?: return raw
+        val rounded = BigDecimal.valueOf(number)
+            .stripTrailingZeros()
+            .toPlainString()
+        return if (raw.endsWith(".") && !rounded.contains(".")) "$rounded." else rounded
+    }
+
+    fun calculateEmi(principal: Double, annualRatePercent: Double, months: Double): Triple<Double, Double, Double> {
+        if (principal <= 0.0 || annualRatePercent < 0.0 || months <= 0.0) return Triple(0.0, 0.0, 0.0)
+        val monthlyRate = annualRatePercent / 12.0 / 100.0
+        val emi = if (monthlyRate == 0.0) {
+            principal / months
+        } else {
+            val factor = (1.0 + monthlyRate).pow(months)
+            principal * monthlyRate * factor / (factor - 1.0)
+        }
+        val totalPayment = emi * months
+        val totalInterest = totalPayment - principal
+        return Triple(emi, totalInterest, totalPayment)
+    }
+
+    fun recordHistory(
+        updatedLoan: String = loanAmount,
+        updatedRate: String = interestRate,
+        updatedTenure: String = tenureMonths,
+        updatedField: String = activeField
+    ) {
+        val principal = parseValue(updatedLoan)
+        val rate = parseValue(updatedRate)
+        val months = parseValue(updatedTenure)
+        val (emi, _, _) = calculateEmi(principal, rate, months)
+        val summary = "${formatPlain(updatedLoan)} at ${formatPlain(updatedRate)}% for ${formatPlain(updatedTenure)} months = EMI ${formatComputed(emi)}"
+        val note = "EMI = P × r × (1+r)^n ÷ ((1+r)^n - 1)"
+        val payload = encodeHistoryPayload(
+            "emi",
+            updatedLoan,
+            updatedRate,
+            updatedTenure,
+            updatedField
+        )
+        onLogUpdate(summary, note, payload)
+    }
+
+    fun appendToken(token: String) {
+        val current = activeText()
+        val updated = when {
+            shouldReplaceOnNextInput && token == "00" -> "0"
+            shouldReplaceOnNextInput -> token
+            current == "0" && token == "00" -> "0"
+            current == "0" -> token
+            else -> current + token
+        }
+        setActiveText(updated)
+        shouldReplaceOnNextInput = false
+        when (activeField) {
+            "loan" -> recordHistory(updatedLoan = updated)
+            "rate" -> recordHistory(updatedRate = updated)
+            else -> recordHistory(updatedTenure = updated)
+        }
+    }
+
+    fun appendDecimal() {
+        val current = activeText()
+        if (shouldReplaceOnNextInput) {
+            val updated = "0."
+            setActiveText(updated)
+            shouldReplaceOnNextInput = false
+            when (activeField) {
+                "loan" -> recordHistory(updatedLoan = updated)
+                "rate" -> recordHistory(updatedRate = updated)
+                else -> recordHistory(updatedTenure = updated)
+            }
+        } else if (!current.contains(".")) {
+            val updated = "$current."
+            setActiveText(updated)
+            when (activeField) {
+                "loan" -> recordHistory(updatedLoan = updated)
+                "rate" -> recordHistory(updatedRate = updated)
+                else -> recordHistory(updatedTenure = updated)
+            }
+        }
+    }
+
+    fun deleteLast() {
+        val current = activeText()
+        val updated = when {
+            current.length <= 1 -> "0"
+            else -> current.dropLast(1)
+        }
+        setActiveText(updated)
+        when (activeField) {
+            "loan" -> recordHistory(updatedLoan = updated)
+            "rate" -> recordHistory(updatedRate = updated)
+            else -> recordHistory(updatedTenure = updated)
+        }
+    }
+
+    fun clearAll() {
+        loanAmount = "0"
+        interestRate = "0"
+        tenureMonths = "0"
+        shouldReplaceOnNextInput = false
+        onLogReset()
+    }
+
+    val principal = parseValue(loanAmount)
+    val annualRate = parseValue(interestRate)
+    val months = parseValue(tenureMonths)
+    val (emi, totalInterest, totalPayment) = calculateEmi(principal, annualRate, months)
+    val monthlyRate = annualRate / 12.0 / 100.0
+    val explanation = "${formatComputed(principal)} × ${formatComputed(monthlyRate)} with ${formatComputed(months)} months = ${formatComputed(emi)}"
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AppBackgroundBrush)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        val compactSide = if (maxWidth < maxHeight) maxWidth else maxHeight
+        val outerPadding = (compactSide * 0.05f).coerceIn(16.dp, 24.dp)
+        val topGap = (compactSide * 0.04f).coerceIn(12.dp, 20.dp)
+        val keypadGap = (compactSide * 0.022f).coerceIn(8.dp, 12.dp)
+        val numberButtonSize = if (compactSide < 360.dp) 86.dp else 92.dp
+        val sideButtonWidth = numberButtonSize
+        val titleSize = if (compactSide < 360.dp) 18.sp else 21.sp
+        val unitLabelSize = if (compactSide < 360.dp) 12.sp else 14.sp
+        val valueSize = if (compactSide < 360.dp) 22.sp else 26.sp
+        val emiCardCornerRadius = 18.dp
+        val emiCardBackgroundBrush = Brush.verticalGradient(listOf(SurfaceColor, SurfaceColor))
+        val emiCardVerticalPadding = 13.dp
+        val emiCardValueTopSpacing = 9.dp
+        val contentScrollState = rememberScrollState()
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(contentScrollState)
+                .padding(outerPadding)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                UtilityIconButton(
+                    onClick = onBack,
+                    height = 34.dp,
+                    width = 40.dp,
+                    contentColor = WarmText,
+                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = "Back"
+                )
+                Spacer(modifier = Modifier.width(14.dp))
+                Text(
+                    text = "EMI calculator",
+                    color = WarmText,
+                    fontSize = titleSize,
+                    fontWeight = FontWeight.Normal,
+                    fontFamily = calculatorFont
+                )
+            }
+
+            Spacer(modifier = Modifier.height(topGap))
+
+            MileageInputCard(
+                title = "Loan amount",
+                value = formatPlain(loanAmount),
+                isActive = activeField == "loan",
+                onClick = {
+                    activeField = "loan"
+                    shouldReplaceOnNextInput = true
+                },
+                calculatorFont = calculatorFont,
+                displayFont = displayFont,
+                unitLabelSize = unitLabelSize,
+                valueSize = valueSize,
+                helperText = formatCompactNumberNote(principal),
+                height = 118.dp,
+                cornerRadius = emiCardCornerRadius,
+                backgroundBrush = emiCardBackgroundBrush,
+                cardVerticalPadding = emiCardVerticalPadding,
+                valueTopSpacing = emiCardValueTopSpacing,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                MileageInputCard(
+                    title = "Interest (p.a)",
+                    value = "${formatPlain(interestRate)}%",
+                    isActive = activeField == "rate",
+                    onClick = {
+                        activeField = "rate"
+                        shouldReplaceOnNextInput = true
+                    },
+                    calculatorFont = calculatorFont,
+                    displayFont = displayFont,
+                    unitLabelSize = unitLabelSize,
+                    valueSize = valueSize,
+                    height = 106.dp,
+                    cornerRadius = emiCardCornerRadius,
+                    backgroundBrush = emiCardBackgroundBrush,
+                    cardVerticalPadding = emiCardVerticalPadding,
+                    valueTopSpacing = emiCardValueTopSpacing,
+                    modifier = Modifier.weight(1f)
+                )
+                MileageInputCard(
+                    title = "Tenure (months)",
+                    value = formatPlain(tenureMonths),
+                    isActive = activeField == "tenure",
+                    onClick = {
+                        activeField = "tenure"
+                        shouldReplaceOnNextInput = true
+                    },
+                    calculatorFont = calculatorFont,
+                    displayFont = displayFont,
+                    unitLabelSize = unitLabelSize,
+                    valueSize = valueSize,
+                    height = 106.dp,
+                    cornerRadius = emiCardCornerRadius,
+                    backgroundBrush = emiCardBackgroundBrush,
+                    cardVerticalPadding = emiCardVerticalPadding,
+                    valueTopSpacing = emiCardValueTopSpacing,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            MileageOutputCard(
+                title = "EMI / month",
+                value = formatComputed(emi),
+                calculatorFont = calculatorFont,
+                displayFont = displayFont,
+                unitLabelSize = unitLabelSize,
+                valueSize = valueSize,
+                height = 110.dp,
+                cornerRadius = emiCardCornerRadius,
+                backgroundBrush = emiCardBackgroundBrush,
+                cardVerticalPadding = emiCardVerticalPadding,
+                valueTopSpacing = emiCardValueTopSpacing,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                MileageOutputCard(
+                    title = "Total interest",
+                    value = formatComputed(totalInterest),
+                    calculatorFont = calculatorFont,
+                    displayFont = displayFont,
+                    unitLabelSize = unitLabelSize,
+                    valueSize = valueSize,
+                    height = 106.dp,
+                    cornerRadius = emiCardCornerRadius,
+                    backgroundBrush = emiCardBackgroundBrush,
+                    cardVerticalPadding = emiCardVerticalPadding,
+                    valueTopSpacing = emiCardValueTopSpacing,
+                    modifier = Modifier.weight(1f)
+                )
+                MileageOutputCard(
+                    title = "Total payment",
+                    value = formatComputed(totalPayment),
+                    calculatorFont = calculatorFont,
+                    displayFont = displayFont,
+                    unitLabelSize = unitLabelSize,
+                    valueSize = valueSize,
+                    height = 106.dp,
+                    cornerRadius = emiCardCornerRadius,
+                    backgroundBrush = emiCardBackgroundBrush,
+                    cardVerticalPadding = emiCardVerticalPadding,
+                    valueTopSpacing = emiCardValueTopSpacing,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = "EMI = P × r × (1+r)^n ÷ ((1+r)^n - 1)",
+                color = SoftText.copy(alpha = 0.72f),
+                fontSize = if (compactSide < 360.dp) 12.sp else 14.sp,
+                fontWeight = FontWeight.Medium,
+                fontFamily = calculatorFont
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = explanation,
+                color = WarmText,
+                fontSize = if (compactSide < 360.dp) 13.sp else 15.sp,
+                fontWeight = FontWeight.Normal,
+                fontFamily = calculatorFont
+            )
+
+            Spacer(modifier = Modifier.height(22.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -3362,7 +4446,871 @@ private fun DiscountCalculatorScreen(
             }
             Spacer(modifier = Modifier.height(8.dp))
         }
+
     }
+}
+
+@Composable
+private fun LoanPrepayCalculatorScreen(
+    onBack: () -> Unit,
+    calculatorFont: FontFamily,
+    displayFont: FontFamily,
+    initialPrincipal: String = "0",
+    initialInterestRate: String = "0",
+    initialTenureMonths: String = "0",
+    initialPrepayAmount: String = "0",
+    initialField: String = "principal",
+    onLogReset: () -> Unit = {},
+    onLogUpdate: (String, String, String) -> Unit = { _, _, _ -> }
+) {
+    var principalValue by remember(initialPrincipal) { mutableStateOf(initialPrincipal) }
+    var interestRateValue by remember(initialInterestRate) { mutableStateOf(initialInterestRate) }
+    var tenureMonthsValue by remember(initialTenureMonths) { mutableStateOf(initialTenureMonths) }
+    var prepayAmountValue by remember(initialPrepayAmount) { mutableStateOf(initialPrepayAmount) }
+    var activeField by remember(initialField) { mutableStateOf(initialField) }
+    var shouldReplaceOnNextInput by remember(initialField) { mutableStateOf(false) }
+
+    fun parseValue(raw: String): Double {
+        val cleaned = raw.removePrefix("+").trim()
+        val parseable = if (cleaned.endsWith(".")) cleaned.dropLast(1) else cleaned
+        return parseable.toDoubleOrNull() ?: 0.0
+    }
+
+    fun activeText(): String {
+        return when (activeField) {
+            "principal" -> principalValue
+            "rate" -> interestRateValue
+            "tenure" -> tenureMonthsValue
+            else -> prepayAmountValue
+        }
+    }
+
+    fun setActiveText(value: String) {
+        when (activeField) {
+            "principal" -> principalValue = value
+            "rate" -> interestRateValue = value
+            "tenure" -> tenureMonthsValue = value
+            else -> prepayAmountValue = value
+        }
+    }
+
+    fun formatComputed(value: Double): String {
+        if (!value.isFinite()) return "Error"
+        return BigDecimal.valueOf(value)
+            .setScale(4, RoundingMode.HALF_UP)
+            .stripTrailingZeros()
+            .toPlainString()
+    }
+
+    fun formatPlain(raw: String): String {
+        val cleaned = raw.removePrefix("+").trim()
+        val parseable = if (cleaned.endsWith(".")) cleaned.dropLast(1) else cleaned
+        val number = parseable.toDoubleOrNull() ?: return raw
+        val rounded = BigDecimal.valueOf(number)
+            .stripTrailingZeros()
+            .toPlainString()
+        return if (raw.endsWith(".") && !rounded.contains(".")) "$rounded." else rounded
+    }
+
+    fun calculateEmi(principal: Double, annualRatePercent: Double, months: Double): Double {
+        if (principal <= 0.0 || annualRatePercent < 0.0 || months <= 0.0) return 0.0
+        val monthlyRate = annualRatePercent / 12.0 / 100.0
+        return if (monthlyRate == 0.0) {
+            principal / months
+        } else {
+            val factor = (1.0 + monthlyRate).pow(months)
+            principal * monthlyRate * factor / (factor - 1.0)
+        }
+    }
+
+    fun calculateNewTenureMonths(newPrincipal: Double, annualRatePercent: Double, fixedEmi: Double): Double {
+        if (newPrincipal <= 0.0 || fixedEmi <= 0.0) return 0.0
+        val monthlyRate = annualRatePercent / 12.0 / 100.0
+        if (monthlyRate == 0.0) return newPrincipal / fixedEmi
+        val ratio = 1.0 - (newPrincipal * monthlyRate / fixedEmi)
+        if (ratio <= 0.0) return 0.0
+        return -ln(ratio) / ln(1.0 + monthlyRate)
+    }
+
+    fun recordHistory(
+        updatedPrincipal: String = principalValue,
+        updatedRate: String = interestRateValue,
+        updatedTenure: String = tenureMonthsValue,
+        updatedPrepay: String = prepayAmountValue,
+        updatedField: String = activeField
+    ) {
+        val principal = parseValue(updatedPrincipal)
+        val rate = parseValue(updatedRate)
+        val months = parseValue(updatedTenure)
+        val prepay = parseValue(updatedPrepay)
+        val currentEmi = calculateEmi(principal, rate, months)
+        val newPrincipal = (principal - prepay).coerceAtLeast(0.0)
+        val newTenureMonths = calculateNewTenureMonths(newPrincipal, rate, currentEmi)
+        val monthsSaved = (months - ceil(newTenureMonths)).coerceAtLeast(0.0)
+        val summary = "${formatPlain(updatedPrincipal)} with ${formatPlain(updatedPrepay)} prepay saves ${formatComputed(monthsSaved)} months"
+        val note = "Fixed EMI with lump-sum prepayment"
+        val payload = encodeHistoryPayload(
+            "loan_prepay",
+            updatedPrincipal,
+            updatedRate,
+            updatedTenure,
+            updatedPrepay,
+            updatedField
+        )
+        onLogUpdate(summary, note, payload)
+    }
+
+    fun appendToken(token: String) {
+        val current = activeText()
+        val updated = when {
+            shouldReplaceOnNextInput && token == "00" -> "0"
+            shouldReplaceOnNextInput -> token
+            current == "0" && token == "00" -> "0"
+            current == "0" -> token
+            else -> current + token
+        }
+        setActiveText(updated)
+        shouldReplaceOnNextInput = false
+        when (activeField) {
+            "principal" -> recordHistory(updatedPrincipal = updated)
+            "rate" -> recordHistory(updatedRate = updated)
+            "tenure" -> recordHistory(updatedTenure = updated)
+            else -> recordHistory(updatedPrepay = updated)
+        }
+    }
+
+    fun appendDecimal() {
+        val current = activeText()
+        if (shouldReplaceOnNextInput) {
+            val updated = "0."
+            setActiveText(updated)
+            shouldReplaceOnNextInput = false
+            when (activeField) {
+                "principal" -> recordHistory(updatedPrincipal = updated)
+                "rate" -> recordHistory(updatedRate = updated)
+                "tenure" -> recordHistory(updatedTenure = updated)
+                else -> recordHistory(updatedPrepay = updated)
+            }
+        } else if (!current.contains(".")) {
+            val updated = "$current."
+            setActiveText(updated)
+            when (activeField) {
+                "principal" -> recordHistory(updatedPrincipal = updated)
+                "rate" -> recordHistory(updatedRate = updated)
+                "tenure" -> recordHistory(updatedTenure = updated)
+                else -> recordHistory(updatedPrepay = updated)
+            }
+        }
+    }
+
+    fun deleteLast() {
+        val current = activeText()
+        val updated = when {
+            current.length <= 1 -> "0"
+            else -> current.dropLast(1)
+        }
+        setActiveText(updated)
+        when (activeField) {
+            "principal" -> recordHistory(updatedPrincipal = updated)
+            "rate" -> recordHistory(updatedRate = updated)
+            "tenure" -> recordHistory(updatedTenure = updated)
+            else -> recordHistory(updatedPrepay = updated)
+        }
+    }
+
+    fun clearAll() {
+        principalValue = "0"
+        interestRateValue = "0"
+        tenureMonthsValue = "0"
+        prepayAmountValue = "0"
+        shouldReplaceOnNextInput = false
+        onLogReset()
+    }
+
+    val principal = parseValue(principalValue)
+    val annualRate = parseValue(interestRateValue)
+    val months = parseValue(tenureMonthsValue)
+    val prepayAmount = parseValue(prepayAmountValue)
+
+    val currentEmi = calculateEmi(principal, annualRate, months)
+    val totalInterestBefore = (currentEmi * months - principal).coerceAtLeast(0.0)
+    val newPrincipal = (principal - prepayAmount).coerceAtLeast(0.0)
+    val newTenureMonthsRaw = calculateNewTenureMonths(newPrincipal, annualRate, currentEmi)
+    val newTenureMonths = if (newTenureMonthsRaw <= 0.0) 0.0 else ceil(newTenureMonthsRaw)
+    val totalInterestAfter = (currentEmi * newTenureMonthsRaw - newPrincipal).coerceAtLeast(0.0)
+    val interestSaved = (totalInterestBefore - totalInterestAfter).coerceAtLeast(0.0)
+    val monthsSaved = (months - newTenureMonths).coerceAtLeast(0.0)
+    val explanation = "Prepay ${formatComputed(prepayAmount)} reduces tenure by ${formatComputed(monthsSaved)} months"
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AppBackgroundBrush)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        val compactSide = if (maxWidth < maxHeight) maxWidth else maxHeight
+        val outerPadding = (compactSide * 0.05f).coerceIn(16.dp, 24.dp)
+        val topGap = (compactSide * 0.04f).coerceIn(12.dp, 20.dp)
+        val keypadGap = (compactSide * 0.022f).coerceIn(8.dp, 12.dp)
+        val numberButtonSize = if (compactSide < 360.dp) 86.dp else 92.dp
+        val sideButtonWidth = numberButtonSize
+        val titleSize = if (compactSide < 360.dp) 18.sp else 21.sp
+        val unitLabelSize = if (compactSide < 360.dp) 12.sp else 14.sp
+        val valueSize = if (compactSide < 360.dp) 22.sp else 26.sp
+        val loanPrepayCardCornerRadius = 18.dp
+        val loanPrepayCardBackgroundBrush = Brush.verticalGradient(listOf(SurfaceColor, SurfaceColor))
+        val loanPrepayCardVerticalPadding = 13.dp
+        val loanPrepayCardValueTopSpacing = 9.dp
+        val contentScrollState = rememberScrollState()
+
+        val topContent: @Composable ColumnScope.() -> Unit = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                UtilityIconButton(
+                    onClick = onBack,
+                    height = 34.dp,
+                    width = 40.dp,
+                    contentColor = WarmText,
+                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = "Back"
+                )
+                Spacer(modifier = Modifier.width(14.dp))
+                Text(
+                    text = "Loan prepay",
+                    color = WarmText,
+                    fontSize = titleSize,
+                    fontWeight = FontWeight.Normal,
+                    fontFamily = calculatorFont
+                )
+            }
+
+            Spacer(modifier = Modifier.height(topGap))
+
+            MileageInputCard(
+                title = "Outstanding principal",
+                value = formatPlain(principalValue),
+                isActive = activeField == "principal",
+                onClick = {
+                    activeField = "principal"
+                    shouldReplaceOnNextInput = true
+                },
+                calculatorFont = calculatorFont,
+                displayFont = displayFont,
+                unitLabelSize = unitLabelSize,
+                valueSize = valueSize,
+                helperText = formatCompactNumberNote(principal),
+                height = 118.dp,
+                cornerRadius = loanPrepayCardCornerRadius,
+                backgroundBrush = loanPrepayCardBackgroundBrush,
+                cardVerticalPadding = loanPrepayCardVerticalPadding,
+                valueTopSpacing = loanPrepayCardValueTopSpacing,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                MileageInputCard(
+                    title = "Interest (p.a)",
+                    value = "${formatPlain(interestRateValue)}%",
+                    isActive = activeField == "rate",
+                    onClick = {
+                        activeField = "rate"
+                        shouldReplaceOnNextInput = true
+                    },
+                    calculatorFont = calculatorFont,
+                    displayFont = displayFont,
+                    unitLabelSize = unitLabelSize,
+                    valueSize = valueSize,
+                    height = 106.dp,
+                    cornerRadius = loanPrepayCardCornerRadius,
+                    backgroundBrush = loanPrepayCardBackgroundBrush,
+                    cardVerticalPadding = loanPrepayCardVerticalPadding,
+                    valueTopSpacing = loanPrepayCardValueTopSpacing,
+                    modifier = Modifier.weight(1f)
+                )
+                MileageInputCard(
+                    title = "Remaining months",
+                    value = formatPlain(tenureMonthsValue),
+                    isActive = activeField == "tenure",
+                    onClick = {
+                        activeField = "tenure"
+                        shouldReplaceOnNextInput = true
+                    },
+                    calculatorFont = calculatorFont,
+                    displayFont = displayFont,
+                    unitLabelSize = unitLabelSize,
+                    valueSize = valueSize,
+                    height = 106.dp,
+                    cornerRadius = loanPrepayCardCornerRadius,
+                    backgroundBrush = loanPrepayCardBackgroundBrush,
+                    cardVerticalPadding = loanPrepayCardVerticalPadding,
+                    valueTopSpacing = loanPrepayCardValueTopSpacing,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            MileageInputCard(
+                title = "Prepay amount",
+                value = formatPlain(prepayAmountValue),
+                isActive = activeField == "prepay",
+                onClick = {
+                    activeField = "prepay"
+                    shouldReplaceOnNextInput = true
+                },
+                calculatorFont = calculatorFont,
+                displayFont = displayFont,
+                unitLabelSize = unitLabelSize,
+                valueSize = valueSize,
+                helperText = formatCompactNumberNote(prepayAmount),
+                height = 118.dp,
+                cornerRadius = loanPrepayCardCornerRadius,
+                backgroundBrush = loanPrepayCardBackgroundBrush,
+                cardVerticalPadding = loanPrepayCardVerticalPadding,
+                valueTopSpacing = loanPrepayCardValueTopSpacing,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                MileageOutputCard(
+                    title = "Current EMI",
+                    value = formatComputed(currentEmi),
+                    calculatorFont = calculatorFont,
+                    displayFont = displayFont,
+                    unitLabelSize = unitLabelSize,
+                    valueSize = valueSize,
+                    height = 106.dp,
+                    cornerRadius = loanPrepayCardCornerRadius,
+                    backgroundBrush = loanPrepayCardBackgroundBrush,
+                    cardVerticalPadding = loanPrepayCardVerticalPadding,
+                    valueTopSpacing = loanPrepayCardValueTopSpacing,
+                    modifier = Modifier.weight(1f)
+                )
+                MileageOutputCard(
+                    title = "New tenure",
+                    value = formatComputed(newTenureMonths),
+                    calculatorFont = calculatorFont,
+                    displayFont = displayFont,
+                    unitLabelSize = unitLabelSize,
+                    valueSize = valueSize,
+                    height = 106.dp,
+                    cornerRadius = loanPrepayCardCornerRadius,
+                    backgroundBrush = loanPrepayCardBackgroundBrush,
+                    cardVerticalPadding = loanPrepayCardVerticalPadding,
+                    valueTopSpacing = loanPrepayCardValueTopSpacing,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                MileageOutputCard(
+                    title = "Months saved",
+                    value = formatComputed(monthsSaved),
+                    calculatorFont = calculatorFont,
+                    displayFont = displayFont,
+                    unitLabelSize = unitLabelSize,
+                    valueSize = valueSize,
+                    height = 106.dp,
+                    cornerRadius = loanPrepayCardCornerRadius,
+                    backgroundBrush = loanPrepayCardBackgroundBrush,
+                    cardVerticalPadding = loanPrepayCardVerticalPadding,
+                    valueTopSpacing = loanPrepayCardValueTopSpacing,
+                    modifier = Modifier.weight(1f)
+                )
+                MileageOutputCard(
+                    title = "Interest saved",
+                    value = formatComputed(interestSaved),
+                    calculatorFont = calculatorFont,
+                    displayFont = displayFont,
+                    unitLabelSize = unitLabelSize,
+                    valueSize = valueSize,
+                    height = 106.dp,
+                    cornerRadius = loanPrepayCardCornerRadius,
+                    backgroundBrush = loanPrepayCardBackgroundBrush,
+                    cardVerticalPadding = loanPrepayCardVerticalPadding,
+                    valueTopSpacing = loanPrepayCardValueTopSpacing,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = "Fixed EMI with lump-sum prepayment",
+                color = SoftText.copy(alpha = 0.72f),
+                fontSize = if (compactSide < 360.dp) 12.sp else 14.sp,
+                fontWeight = FontWeight.Medium,
+                fontFamily = calculatorFont
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = explanation,
+                color = WarmText,
+                fontSize = if (compactSide < 360.dp) 13.sp else 15.sp,
+                fontWeight = FontWeight.Normal,
+                fontFamily = calculatorFont
+            )
+
+            Spacer(modifier = Modifier.height(22.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(keypadGap)
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(keypadGap)
+                ) {
+                    ConversionKeypadRow(
+                        labels = listOf("7", "8", "9"),
+                        buttonWidth = numberButtonSize,
+                        buttonHeight = numberButtonSize,
+                        buttonGap = keypadGap,
+                        calculatorFont = calculatorFont,
+                        onTap = ::appendToken
+                    )
+                    ConversionKeypadRow(
+                        labels = listOf("4", "5", "6"),
+                        buttonWidth = numberButtonSize,
+                        buttonHeight = numberButtonSize,
+                        buttonGap = keypadGap,
+                        calculatorFont = calculatorFont,
+                        onTap = ::appendToken
+                    )
+                    ConversionKeypadRow(
+                        labels = listOf("1", "2", "3"),
+                        buttonWidth = numberButtonSize,
+                        buttonHeight = numberButtonSize,
+                        buttonGap = keypadGap,
+                        calculatorFont = calculatorFont,
+                        onTap = ::appendToken
+                    )
+                    ConversionKeypadRow(
+                        labels = listOf("00", "0", "."),
+                        buttonWidth = numberButtonSize,
+                        buttonHeight = numberButtonSize,
+                        buttonGap = keypadGap,
+                        calculatorFont = calculatorFont,
+                        onTap = { token ->
+                            if (token == ".") appendDecimal() else appendToken(token)
+                        }
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.width(sideButtonWidth),
+                    verticalArrangement = Arrangement.spacedBy(keypadGap)
+                ) {
+                    ConversionTallButton(
+                        label = "AC",
+                        onClick = ::clearAll,
+                        height = numberButtonSize * 2 + keypadGap,
+                        width = sideButtonWidth,
+                        calculatorFont = calculatorFont,
+                        textColor = DangerText,
+                        brush = SpecialBrush,
+                        borderColor = DangerBorder
+                    )
+                    ConversionTallButton(
+                        label = "\u232B",
+                        onClick = ::deleteLast,
+                        height = numberButtonSize * 2 + keypadGap,
+                        width = sideButtonWidth,
+                        calculatorFont = calculatorFont,
+                        textColor = WarmText,
+                        brush = UtilityBrush,
+                        borderColor = SubtleBorder
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(contentScrollState)
+                .padding(outerPadding)
+        ) {
+            topContent()
+        }
+    }
+}
+
+@Composable
+private fun TimezoneConverterScreen(
+    onBack: () -> Unit,
+    calculatorFont: FontFamily
+) {
+    val countries = remember { buildTimezoneCountries() }
+    var fromIndex by remember { mutableStateOf(countries.indexOfFirst { it.code == "IN" }.coerceAtLeast(0)) }
+    var toIndex by remember { mutableStateOf(countries.indexOfFirst { it.code == "US" }.coerceAtLeast(1.coerceAtMost(countries.lastIndex))) }
+    var expandedMenu by remember { mutableStateOf<String?>(null) }
+    val fromCountry = countries[fromIndex]
+    val toCountry = countries[toIndex]
+    val now = remember { Date() }
+    val fromTime = remember(fromCountry.zoneId, now) { formatTimezoneDate(now, fromCountry.zoneId) }
+    val toTime = remember(toCountry.zoneId, now) { formatTimezoneDate(now, toCountry.zoneId) }
+    val timezoneSummary = remember(fromCountry, toCountry) {
+        formatTimezoneSummary(fromCountry, toCountry)
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AppBackgroundBrush)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        val compactSide = if (maxWidth < maxHeight) maxWidth else maxHeight
+        val outerPadding = (compactSide * 0.05f).coerceIn(16.dp, 24.dp)
+        val titleSize = if (compactSide < 360.dp) 18.sp else 20.sp
+        val labelSize = if (compactSide < 360.dp) 12.sp else 13.sp
+        val valueSize = if (compactSide < 360.dp) 20.sp else 23.sp
+        val dropdownWidth = maxWidth - outerPadding * 2
+        val scrollState = rememberScrollState()
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+                .padding(outerPadding)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                UtilityIconButton(
+                    onClick = onBack,
+                    height = 34.dp,
+                    width = 40.dp,
+                    contentColor = WarmText,
+                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = "Back"
+                )
+                Spacer(modifier = Modifier.width(14.dp))
+                Text(
+                    text = "Timezone converter",
+                    color = WarmText,
+                    fontSize = titleSize,
+                    fontWeight = FontWeight.Normal,
+                    fontFamily = calculatorFont
+                )
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            TimezoneCountryCard(
+                title = "From",
+                country = fromCountry,
+                timeText = fromTime,
+                countries = countries,
+                expanded = expandedMenu == "from",
+                onExpand = { expandedMenu = "from" },
+                onDismiss = { expandedMenu = null },
+                onSelectCountry = {
+                    fromIndex = it
+                    expandedMenu = null
+                },
+                calculatorFont = calculatorFont,
+                labelSize = labelSize,
+                valueSize = valueSize,
+                dropdownWidth = dropdownWidth
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            TimezoneCountryCard(
+                title = "To",
+                country = toCountry,
+                timeText = toTime,
+                countries = countries,
+                expanded = expandedMenu == "to",
+                onExpand = { expandedMenu = "to" },
+                onDismiss = { expandedMenu = null },
+                onSelectCountry = {
+                    toIndex = it
+                    expandedMenu = null
+                },
+                calculatorFont = calculatorFont,
+                labelSize = labelSize,
+                valueSize = valueSize,
+                dropdownWidth = dropdownWidth
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text(
+                text = timezoneSummary,
+                color = WarmText.copy(alpha = 0.86f),
+                fontSize = labelSize,
+                lineHeight = labelSize * 1.45f,
+                fontWeight = FontWeight.Normal,
+                fontFamily = calculatorFont
+            )
+        }
+    }
+}
+
+@Composable
+private fun TimezoneCountryCard(
+    title: String,
+    country: TimezoneCountry,
+    timeText: String,
+    countries: List<TimezoneCountry>,
+    expanded: Boolean,
+    onExpand: () -> Unit,
+    onDismiss: () -> Unit,
+    onSelectCountry: (Int) -> Unit,
+    calculatorFont: FontFamily,
+    labelSize: TextUnit,
+    valueSize: TextUnit,
+    dropdownWidth: Dp
+) {
+    val cornerRadius = 18.dp
+    val countryListState = rememberScrollState()
+    val coroutineScope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val alphabet = remember { ('A'..'Z').toList() }
+    val menuItemHeight = 38.dp
+    val menuItemHeightPx = with(density) { menuItemHeight.roundToPx() }
+    val countryIndexesByLetter = remember(countries) {
+        alphabet.associateWith { letter ->
+            countries.indexOfFirst { it.name.startsWith(letter, ignoreCase = true) }
+        }
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(116.dp)
+            .combinedClickable(onClick = onExpand),
+        shape = RoundedCornerShape(cornerRadius),
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, if (expanded) AccentBorder else SubtleBorder.copy(alpha = 0.72f))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(listOf(SurfaceColor, SurfaceColor)), RoundedCornerShape(cornerRadius))
+                .padding(horizontal = 16.dp, vertical = 13.dp)
+        ) {
+            Column(modifier = Modifier.align(Alignment.CenterStart)) {
+                Text(
+                    text = title,
+                    color = SoftText.copy(alpha = 0.72f),
+                    fontSize = labelSize,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = calculatorFont
+                )
+                Spacer(modifier = Modifier.height(7.dp))
+                Text(
+                    text = country.name,
+                    color = if (expanded) AccentBorder else WarmText,
+                    fontSize = valueSize,
+                    lineHeight = valueSize * 1.1f,
+                    fontWeight = FontWeight.Normal,
+                    fontFamily = calculatorFont,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(5.dp))
+                Text(
+                    text = timeText,
+                    color = WarmText.copy(alpha = 0.78f),
+                    fontSize = labelSize,
+                    fontWeight = FontWeight.Normal,
+                    fontFamily = calculatorFont,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(
+                imageVector = Icons.Outlined.KeyboardArrowDown,
+                contentDescription = "Select country",
+                tint = if (expanded) AccentBorder else WarmText.copy(alpha = 0.82f),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .width(22.dp)
+                    .height(22.dp)
+            )
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = onDismiss,
+                offset = DpOffset((-16).dp, 6.dp),
+                modifier = Modifier
+                    .width(dropdownWidth)
+                    .height(360.dp)
+                    .background(SurfaceColor, RoundedCornerShape(18.dp)),
+                containerColor = SurfaceColor,
+                tonalElevation = 0.dp,
+                shadowElevation = 8.dp,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, AccentBorder)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .height(360.dp)
+                        .fillMaxWidth()
+                        .padding(end = 42.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .verticalScroll(countryListState)
+                    ) {
+                        countries.forEachIndexed { index, item ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = item.name,
+                                        color = WarmText,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Normal,
+                                        fontFamily = calculatorFont,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                onClick = { onSelectCountry(index) },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                colors = MenuDefaults.itemColors(textColor = WarmText),
+                                modifier = Modifier.height(menuItemHeight)
+                            )
+                        }
+                    }
+                    Column(
+                        modifier = Modifier
+                            .width(32.dp)
+                            .fillMaxHeight()
+                            .padding(vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        alphabet.forEach { letter ->
+                            val countryIndex = countryIndexesByLetter[letter] ?: -1
+                            Box(
+                                modifier = Modifier
+                                    .width(32.dp)
+                                    .height(12.dp)
+                                    .clickable(enabled = countryIndex >= 0) {
+                                        coroutineScope.launch {
+                                            countryListState.animateScrollTo((countryIndex * menuItemHeightPx).coerceAtLeast(0))
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = letter.toString(),
+                                    color = if (countryIndex >= 0) AccentBorder else SoftText.copy(alpha = 0.32f),
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = calculatorFont,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun buildTimezoneCountries(): List<TimezoneCountry> {
+    return Locale.getISOCountries()
+        .mapNotNull { code ->
+            val name = Locale.Builder()
+                .setRegion(code)
+                .build()
+                .getDisplayCountry(Locale.getDefault())
+                .takeIf { it.isNotBlank() }
+            val zoneId = timezoneIdForCountry(code)
+            if (name == null || zoneId == null) null else TimezoneCountry(code, name, zoneId)
+        }
+        .sortedBy { it.name.lowercase(Locale.getDefault()) }
+}
+
+private fun timezoneIdForCountry(countryCode: String): String? {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+        IcuTimeZone.getAvailableIDs(countryCode).firstOrNull()?.let { return it }
+    }
+    return when (countryCode) {
+        "IN" -> "Asia/Kolkata"
+        "US" -> "America/New_York"
+        "GB" -> "Europe/London"
+        "CA" -> "America/Toronto"
+        "AU" -> "Australia/Sydney"
+        else -> "UTC"
+    }
+}
+
+private fun formatTimezoneDate(date: Date, zoneId: String): String {
+    return SimpleDateFormat("dd-MMM-yyyy, hh:mm a", Locale.getDefault()).apply {
+        timeZone = TimeZone.getTimeZone(zoneId)
+    }.format(date)
+}
+
+private fun formatTimezoneSummary(fromCountry: TimezoneCountry, toCountry: TimezoneCountry): String {
+    val now = Date()
+    val fromZone = TimeZone.getTimeZone(fromCountry.zoneId)
+    val toZone = TimeZone.getTimeZone(toCountry.zoneId)
+    val fromOffset = fromZone.getOffset(now.time)
+    val toOffset = toZone.getOffset(now.time)
+    val diffMinutes = (fromOffset - toOffset) / 60000
+    val absoluteMinutes = kotlin.math.abs(diffMinutes)
+    val hours = absoluteMinutes / 60
+    val minutes = absoluteMinutes % 60
+    val relation = when {
+        diffMinutes > 0 -> "ahead of"
+        diffMinutes < 0 -> "behind"
+        else -> "same time as"
+    }
+    val difference = if (diffMinutes == 0) {
+        "${fromCountry.name} is the same time as ${toCountry.name}"
+    } else {
+        "${fromCountry.name} is ${hours}h ${minutes}m $relation ${toCountry.name}"
+    }
+
+    return "${formatTimezoneInfo(fromCountry, fromZone, now)}\n" +
+        "${formatTimezoneInfo(toCountry, toZone, now)}\n\n" +
+        "Time difference: $difference"
+}
+
+private fun formatTimezoneInfo(country: TimezoneCountry, zone: TimeZone, date: Date): String {
+    val isDaylight = zone.inDaylightTime(date)
+    val zoneName = zone.getDisplayName(isDaylight, TimeZone.LONG, Locale.getDefault())
+    val abbreviation = zone.getDisplayName(isDaylight, TimeZone.SHORT, Locale.getDefault())
+    return "${country.name} in $zoneName ($abbreviation: ${formatGmtOffset(zone.getOffset(date.time))} GMT)"
+}
+
+private fun formatGmtOffset(offsetMillis: Int): String {
+    val totalMinutes = offsetMillis / 60000
+    val sign = if (totalMinutes >= 0) "+" else "-"
+    val absoluteMinutes = kotlin.math.abs(totalMinutes)
+    val hours = absoluteMinutes / 60
+    val minutes = absoluteMinutes % 60
+    return "$sign$hours:${minutes.toString().padStart(2, '0')}"
 }
 
 @Composable
@@ -3581,19 +5529,23 @@ private fun AgeInputCard(
     unitLabelSize: TextUnit,
     valueSize: TextUnit
 ) {
+    val cardCornerRadius = 18.dp
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
             .combinedClickable(onClick = onClick),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(cardCornerRadius),
         color = Color.Transparent,
         border = BorderStroke(1.dp, SubtleBorder.copy(alpha = 0.72f))
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(PanelBrush, RoundedCornerShape(24.dp))
+                .background(
+                    Brush.verticalGradient(listOf(SurfaceColor, SurfaceColor)),
+                    RoundedCornerShape(cardCornerRadius)
+                )
                 .padding(horizontal = 16.dp, vertical = 16.dp)
         ) {
             Text(
@@ -3630,18 +5582,22 @@ private fun AgeOutputCard(
     unitLabelSize: TextUnit,
     valueSize: TextUnit
 ) {
+    val cardCornerRadius = 18.dp
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .height(height),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(cardCornerRadius),
         color = Color.Transparent,
         border = BorderStroke(1.dp, SubtleBorder.copy(alpha = 0.72f))
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(PanelBrush, RoundedCornerShape(24.dp))
+                .background(
+                    Brush.verticalGradient(listOf(SurfaceColor, SurfaceColor)),
+                    RoundedCornerShape(cardCornerRadius)
+                )
                 .padding(horizontal = 16.dp, vertical = 16.dp)
         ) {
             Text(
@@ -3731,6 +5687,10 @@ private fun BMICalculatorScreen(
             .stripTrailingZeros()
             .toPlainString()
         return formatNumber(rounded)
+    }
+
+    fun displayHeightValue(raw: String): String {
+        return if (heightUnitIndex == 1) raw else formatNumber(raw)
     }
 
     fun bmiCategory(value: Double): String {
@@ -3823,19 +5783,21 @@ private fun BMICalculatorScreen(
     ) {
         val compactSide = if (maxWidth < maxHeight) maxWidth else maxHeight
         val outerPadding = (compactSide * 0.05f).coerceIn(16.dp, 24.dp)
-        val topGap = (compactSide * 0.04f).coerceIn(12.dp, 20.dp)
+        val topGap = (compactSide * 0.032f).coerceIn(10.dp, 16.dp)
         val keypadGap = (compactSide * 0.022f).coerceIn(8.dp, 12.dp)
-        val numberButtonSize = if (compactSide < 360.dp) 74.dp else 86.dp
+        val numberButtonSize = if (compactSide < 360.dp) 86.dp else 92.dp
         val sideButtonWidth = numberButtonSize
         val titleSize = if (compactSide < 360.dp) 18.sp else 21.sp
-        val unitLabelSize = if (compactSide < 360.dp) 12.sp else 14.sp
-        val valueSize = if (compactSide < 360.dp) 22.sp else 26.sp
+        val unitLabelSize = if (compactSide < 360.dp) 11.sp else 12.sp
+        val valueSize = if (compactSide < 360.dp) 20.sp else 22.sp
+        val bmiCardCornerRadius = 18.dp
+        val bmiCardBackgroundBrush = Brush.verticalGradient(listOf(SurfaceColor, SurfaceColor))
+        val bmiCardVerticalPadding = 13.dp
+        val bmiCardValueTopSpacing = 9.dp
+        val bmiDropdownWidth = ((maxWidth - outerPadding * 2 - 10.dp) / 2).coerceAtLeast(140.dp)
+        val contentScrollState = rememberScrollState()
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(outerPadding)
-        ) {
+        val topContent: @Composable ColumnScope.() -> Unit = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -3887,12 +5849,24 @@ private fun BMICalculatorScreen(
                     calculatorFont = calculatorFont,
                     unitLabelSize = unitLabelSize,
                     valueSize = valueSize,
+                    cornerRadius = bmiCardCornerRadius,
+                    backgroundBrush = bmiCardBackgroundBrush,
+                    cardVerticalPadding = bmiCardVerticalPadding,
+                    valueTopSpacing = bmiCardValueTopSpacing,
+                    menuWidth = bmiDropdownWidth,
+                    menuItemFontSize = 13.sp,
+                    menuCornerRadius = 16.dp,
+                    menuAlignToCardStart = true,
+                    menuTopOffset = 6.dp,
+                    menuItemContentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    menuItemMinHeight = 36.dp,
+                    menuBorderColor = if (expandedMenu == "weight") AccentBorder else SubtleBorder.copy(alpha = 0.9f),
                     modifier = Modifier.weight(1f)
                 )
                 UnitEditCard(
                     title = "Height",
                     unitLabel = heightUnits[heightUnitIndex],
-                    value = formatNumber(heightValue),
+                    value = displayHeightValue(heightValue),
                     isActive = activeField == "height",
                     onActivate = {
                         activeField = "height"
@@ -3912,6 +5886,18 @@ private fun BMICalculatorScreen(
                     calculatorFont = calculatorFont,
                     unitLabelSize = unitLabelSize,
                     valueSize = valueSize,
+                    cornerRadius = bmiCardCornerRadius,
+                    backgroundBrush = bmiCardBackgroundBrush,
+                    cardVerticalPadding = bmiCardVerticalPadding,
+                    valueTopSpacing = bmiCardValueTopSpacing,
+                    menuWidth = bmiDropdownWidth,
+                    menuItemFontSize = 13.sp,
+                    menuCornerRadius = 16.dp,
+                    menuAlignToCardStart = true,
+                    menuTopOffset = 6.dp,
+                    menuItemContentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    menuItemMinHeight = 36.dp,
+                    menuBorderColor = if (expandedMenu == "height") AccentBorder else SubtleBorder.copy(alpha = 0.9f),
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -3925,6 +5911,10 @@ private fun BMICalculatorScreen(
                 calculatorFont = calculatorFont,
                 unitLabelSize = unitLabelSize,
                 valueSize = valueSize,
+                cornerRadius = bmiCardCornerRadius,
+                backgroundBrush = bmiCardBackgroundBrush,
+                cardVerticalPadding = bmiCardVerticalPadding,
+                valueTopSpacing = bmiCardValueTopSpacing,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -3935,8 +5925,10 @@ private fun BMICalculatorScreen(
                 unitLabelSize = unitLabelSize
             )
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(22.dp))
+        }
 
+        val keypadContent: @Composable () -> Unit = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(keypadGap)
@@ -4007,6 +5999,22 @@ private fun BMICalculatorScreen(
                     )
                 }
             }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(outerPadding)
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(contentScrollState)
+            ) {
+                topContent()
+            }
+            keypadContent()
         }
     }
 }
@@ -4472,6 +6480,8 @@ private fun ScientificCalculatorScreenClean(
         val scientificKeypadWidth = maxWidth - outerPadding * 2
         val baseScientificButtonWidth = (scientificKeypadWidth - keypadGap * 4) / 5
         val wideScientificButtonWidth = baseScientificButtonWidth * 2 + keypadGap
+        val scientificDisplayCornerRadius = 18.dp
+        val scientificDisplayBrush = Brush.verticalGradient(listOf(SurfaceColor, SurfaceColor))
         val rows = listOf(
             listOf("sin", "cos", "tan", "ln", "log"),
             listOf("(", ")", "π", "e", "!"),
@@ -4513,14 +6523,14 @@ private fun ScientificCalculatorScreenClean(
 
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(scientificDisplayCornerRadius),
                 color = Color.Transparent,
                 border = BorderStroke(1.dp, SubtleBorder.copy(alpha = 0.72f))
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(PanelBrush, RoundedCornerShape(24.dp))
+                        .background(scientificDisplayBrush, RoundedCornerShape(scientificDisplayCornerRadius))
                         .padding(horizontal = 18.dp, vertical = 18.dp),
                     horizontalAlignment = Alignment.End
                 ) {
@@ -4904,7 +6914,19 @@ private fun UnitEditCard(
     onSelectOption: (Int) -> Unit,
     calculatorFont: FontFamily,
     unitLabelSize: TextUnit,
-    valueSize: TextUnit
+    valueSize: TextUnit,
+    cornerRadius: Dp = 24.dp,
+    backgroundBrush: Brush = PanelBrush,
+    cardVerticalPadding: Dp = 16.dp,
+    valueTopSpacing: Dp = 10.dp,
+    menuWidth: Dp = Dp.Unspecified,
+    menuItemFontSize: TextUnit = unitLabelSize,
+    menuCornerRadius: Dp = 12.dp,
+    menuAlignToCardStart: Boolean = false,
+    menuTopOffset: Dp = 6.dp,
+    menuItemContentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+    menuItemMinHeight: Dp = 48.dp,
+    menuBorderColor: Color = SubtleBorder.copy(alpha = 0.9f)
 ) {
     Box(modifier = modifier) {
         Surface(
@@ -4912,15 +6934,15 @@ private fun UnitEditCard(
                 .fillMaxWidth()
                 .height(106.dp)
                 .combinedClickable(onClick = onActivate),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(cornerRadius),
             color = Color.Transparent,
             border = BorderStroke(1.dp, if (isActive) AccentBorder else SubtleBorder.copy(alpha = 0.72f))
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(PanelBrush, RoundedCornerShape(24.dp))
-                    .padding(horizontal = 16.dp, vertical = 16.dp)
+                    .background(backgroundBrush, RoundedCornerShape(cornerRadius))
+                    .padding(horizontal = 16.dp, vertical = cardVerticalPadding)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -4941,43 +6963,9 @@ private fun UnitEditCard(
                             tint = if (expanded) AccentBorder else SoftText.copy(alpha = 0.72f),
                             modifier = Modifier.clickable(onClick = onOpenMenu)
                         )
-
-                        DropdownMenu(
-                            expanded = expanded,
-                            onDismissRequest = onDismiss,
-                            offset = DpOffset(x = 0.dp, y = 6.dp),
-                            containerColor = Color(0xFF181A1F),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, SubtleBorder.copy(alpha = 0.9f)),
-                            shadowElevation = 10.dp,
-                            tonalElevation = 0.dp
-                        ) {
-                            options.forEachIndexed { index, option ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = option,
-                                            color = WarmText,
-                                            fontFamily = calculatorFont,
-                                            fontSize = unitLabelSize,
-                                            fontWeight = FontWeight.Normal
-                                        )
-                                    },
-                                    colors = MenuDefaults.itemColors(
-                                        textColor = WarmText,
-                                        leadingIconColor = WarmText,
-                                        trailingIconColor = WarmText,
-                                        disabledTextColor = SoftText,
-                                        disabledLeadingIconColor = SoftText,
-                                        disabledTrailingIconColor = SoftText
-                                    ),
-                                    onClick = { onSelectOption(index) }
-                                )
-                            }
-                        }
                     }
                 }
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(valueTopSpacing))
                 Text(
                     text = value,
                     color = if (isActive) AccentBorder else WarmText,
@@ -4990,6 +6978,87 @@ private fun UnitEditCard(
             }
         }
 
+        if (menuAlignToCardStart) {
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = onDismiss,
+                modifier = if (menuWidth != Dp.Unspecified) Modifier.width(menuWidth) else Modifier,
+                offset = DpOffset(x = 0.dp, y = menuTopOffset),
+                containerColor = Color(0xFF181A1F),
+                shape = RoundedCornerShape(menuCornerRadius),
+                border = BorderStroke(1.dp, menuBorderColor),
+                shadowElevation = 10.dp,
+                tonalElevation = 0.dp
+            ) {
+                options.forEachIndexed { index, option ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = option,
+                                color = WarmText,
+                                fontFamily = calculatorFont,
+                                fontSize = menuItemFontSize,
+                                fontWeight = FontWeight.Normal
+                            )
+                        },
+                        contentPadding = menuItemContentPadding,
+                        modifier = Modifier.height(menuItemMinHeight),
+                        colors = MenuDefaults.itemColors(
+                            textColor = WarmText,
+                            leadingIconColor = WarmText,
+                            trailingIconColor = WarmText,
+                            disabledTextColor = SoftText,
+                            disabledLeadingIconColor = SoftText,
+                            disabledTrailingIconColor = SoftText
+                        ),
+                        onClick = { onSelectOption(index) }
+                    )
+                }
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .wrapContentSize(Alignment.TopEnd)
+            ) {
+                DropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = onDismiss,
+                    modifier = if (menuWidth != Dp.Unspecified) Modifier.width(menuWidth) else Modifier,
+                    offset = DpOffset(x = 0.dp, y = menuTopOffset),
+                    containerColor = Color(0xFF181A1F),
+                    shape = RoundedCornerShape(menuCornerRadius),
+                    border = BorderStroke(1.dp, menuBorderColor),
+                    shadowElevation = 10.dp,
+                    tonalElevation = 0.dp
+                ) {
+                    options.forEachIndexed { index, option ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = option,
+                                    color = WarmText,
+                                    fontFamily = calculatorFont,
+                                    fontSize = menuItemFontSize,
+                                    fontWeight = FontWeight.Normal
+                                )
+                            },
+                            contentPadding = menuItemContentPadding,
+                            modifier = Modifier.height(menuItemMinHeight),
+                            colors = MenuDefaults.itemColors(
+                                textColor = WarmText,
+                                leadingIconColor = WarmText,
+                                trailingIconColor = WarmText,
+                                disabledTextColor = SoftText,
+                                disabledLeadingIconColor = SoftText,
+                                disabledTrailingIconColor = SoftText
+                            ),
+                            onClick = { onSelectOption(index) }
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -5001,21 +7070,25 @@ private fun BMIOutputCard(
     subtitle: String,
     calculatorFont: FontFamily,
     unitLabelSize: TextUnit,
-    valueSize: TextUnit
+    valueSize: TextUnit,
+    cornerRadius: Dp = 24.dp,
+    backgroundBrush: Brush = PanelBrush,
+    cardVerticalPadding: Dp = 16.dp,
+    valueTopSpacing: Dp = 10.dp
 ) {
         Surface(
             modifier = modifier
                 .fillMaxWidth()
                 .height(112.dp),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(cornerRadius),
         color = Color.Transparent,
         border = BorderStroke(1.dp, SubtleBorder.copy(alpha = 0.72f))
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(PanelBrush, RoundedCornerShape(24.dp))
-                .padding(horizontal = 16.dp, vertical = 16.dp)
+                .background(backgroundBrush, RoundedCornerShape(cornerRadius))
+                .padding(horizontal = 16.dp, vertical = cardVerticalPadding)
         ) {
             Text(
                 text = title,
@@ -5024,7 +7097,7 @@ private fun BMIOutputCard(
                 fontWeight = FontWeight.Medium,
                 fontFamily = calculatorFont
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(valueTopSpacing))
             Text(
                 text = value,
                 color = WarmText,
@@ -5056,6 +7129,18 @@ private fun UnitSelectionCard(
     valueSize: TextUnit,
     valueColor: Color,
     isActive: Boolean,
+    cornerRadius: Dp = 24.dp,
+    backgroundBrush: Brush = PanelBrush,
+    cardVerticalPadding: Dp = 16.dp,
+    valueTopSpacing: Dp = 12.dp,
+    menuWidth: Dp = Dp.Unspecified,
+    menuItemFontSize: TextUnit = unitLabelSize,
+    menuCornerRadius: Dp = 12.dp,
+    menuAlignToCardStart: Boolean = false,
+    menuTopOffset: Dp = 6.dp,
+    menuItemContentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+    menuItemMinHeight: Dp = 48.dp,
+    menuBorderColor: Color = SubtleBorder.copy(alpha = 0.9f),
     onActivate: () -> Unit,
     onOpenMenu: () -> Unit,
     expanded: Boolean,
@@ -5068,15 +7153,15 @@ private fun UnitSelectionCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .combinedClickable(onClick = onActivate),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(cornerRadius),
             color = Color.Transparent,
             border = BorderStroke(1.dp, if (isActive) AccentBorder else SubtleBorder.copy(alpha = 0.72f))
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(PanelBrush, RoundedCornerShape(24.dp))
-                    .padding(horizontal = 16.dp, vertical = 16.dp)
+                    .background(backgroundBrush, RoundedCornerShape(cornerRadius))
+                    .padding(horizontal = 16.dp, vertical = cardVerticalPadding)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -5097,44 +7182,10 @@ private fun UnitSelectionCard(
                             tint = if (expanded) AccentBorder else SoftText.copy(alpha = 0.72f),
                             modifier = Modifier.clickable(onClick = onOpenMenu)
                         )
-
-                        DropdownMenu(
-                            expanded = expanded,
-                            onDismissRequest = onDismiss,
-                            offset = DpOffset(x = 0.dp, y = 6.dp),
-                            containerColor = Color(0xFF181A1F),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, SubtleBorder.copy(alpha = 0.9f)),
-                            shadowElevation = 10.dp,
-                            tonalElevation = 0.dp
-                        ) {
-                            units.forEachIndexed { index, candidate ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = "${candidate.label} (${candidate.symbol})",
-                                            color = WarmText,
-                                            fontFamily = calculatorFont,
-                                            fontSize = unitLabelSize,
-                                            fontWeight = FontWeight.Normal
-                                        )
-                                    },
-                                    colors = MenuDefaults.itemColors(
-                                        textColor = WarmText,
-                                        leadingIconColor = WarmText,
-                                        trailingIconColor = WarmText,
-                                        disabledTextColor = SoftText,
-                                        disabledLeadingIconColor = SoftText,
-                                        disabledTrailingIconColor = SoftText
-                                    ),
-                                    onClick = { onSelectUnit(index) }
-                                )
-                            }
-                        }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(valueTopSpacing))
 
                 Text(
                     text = value,
@@ -5145,6 +7196,88 @@ private fun UnitSelectionCard(
                     fontFamily = calculatorFont,
                     maxLines = 2
                 )
+            }
+        }
+
+        if (menuAlignToCardStart) {
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = onDismiss,
+                modifier = if (menuWidth != Dp.Unspecified) Modifier.width(menuWidth) else Modifier,
+                offset = DpOffset(x = 0.dp, y = menuTopOffset),
+                containerColor = Color(0xFF181A1F),
+                shape = RoundedCornerShape(menuCornerRadius),
+                border = BorderStroke(1.dp, menuBorderColor),
+                shadowElevation = 10.dp,
+                tonalElevation = 0.dp
+            ) {
+                units.forEachIndexed { index, candidate ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = "${candidate.label} (${candidate.symbol})",
+                                color = WarmText,
+                                fontFamily = calculatorFont,
+                                fontSize = menuItemFontSize,
+                                fontWeight = FontWeight.Normal
+                            )
+                        },
+                        contentPadding = menuItemContentPadding,
+                        modifier = Modifier.height(menuItemMinHeight),
+                        colors = MenuDefaults.itemColors(
+                            textColor = WarmText,
+                            leadingIconColor = WarmText,
+                            trailingIconColor = WarmText,
+                            disabledTextColor = SoftText,
+                            disabledLeadingIconColor = SoftText,
+                            disabledTrailingIconColor = SoftText
+                        ),
+                        onClick = { onSelectUnit(index) }
+                    )
+                }
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .wrapContentSize(Alignment.TopEnd)
+            ) {
+                DropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = onDismiss,
+                    modifier = if (menuWidth != Dp.Unspecified) Modifier.width(menuWidth) else Modifier,
+                    offset = DpOffset(x = 0.dp, y = menuTopOffset),
+                    containerColor = Color(0xFF181A1F),
+                    shape = RoundedCornerShape(menuCornerRadius),
+                    border = BorderStroke(1.dp, menuBorderColor),
+                    shadowElevation = 10.dp,
+                    tonalElevation = 0.dp
+                ) {
+                    units.forEachIndexed { index, candidate ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "${candidate.label} (${candidate.symbol})",
+                                    color = WarmText,
+                                    fontFamily = calculatorFont,
+                                    fontSize = menuItemFontSize,
+                                    fontWeight = FontWeight.Normal
+                                )
+                            },
+                            contentPadding = menuItemContentPadding,
+                            modifier = Modifier.height(menuItemMinHeight),
+                            colors = MenuDefaults.itemColors(
+                                textColor = WarmText,
+                                leadingIconColor = WarmText,
+                                trailingIconColor = WarmText,
+                                disabledTextColor = SoftText,
+                                disabledLeadingIconColor = SoftText,
+                                disabledTrailingIconColor = SoftText
+                            ),
+                            onClick = { onSelectUnit(index) }
+                        )
+                    }
+                }
             }
         }
 
@@ -5168,6 +7301,7 @@ private fun ConversionKeypadRow(
             ConversionRectButton(
                 label = label,
                 onClick = { onTap(label) },
+                modifier = Modifier.weight(1f),
                 width = buttonWidth,
                 height = buttonHeight,
                 calculatorFont = calculatorFont
@@ -5180,6 +7314,7 @@ private fun ConversionKeypadRow(
 private fun ConversionRectButton(
     label: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     width: Dp,
     height: Dp,
     calculatorFont: FontFamily
@@ -5195,8 +7330,7 @@ private fun ConversionRectButton(
 
     Button(
         onClick = onClick,
-        modifier = Modifier
-            .width(width)
+        modifier = modifier
             .height(height)
             .graphicsLayer {
                 scaleX = scale
@@ -5344,7 +7478,8 @@ private fun UtilityTextButton(
     calculatorFont: FontFamily,
     contentColor: Color = AccentBorder,
     blendWithBackground: Boolean = false,
-    removeBackground: Boolean = false
+    removeBackground: Boolean = false,
+    borderColor: Color? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -5381,6 +7516,7 @@ private fun UtilityTextButton(
             ),
         shape = RoundedCornerShape(height * 0.42f),
         contentPadding = PaddingValues(0.dp),
+        border = borderColor?.let { BorderStroke(1.dp, it) },
         interactionSource = interactionSource,
         colors = ButtonDefaults.buttonColors(
             containerColor = Color.Transparent,
