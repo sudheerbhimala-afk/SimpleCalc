@@ -58,30 +58,30 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.Cake
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.CurrencyRupee
-import androidx.compose.material.icons.outlined.LocalOffer
-import androidx.compose.material.icons.outlined.Favorite
-import androidx.compose.material.icons.outlined.DataObject
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.DeviceThermostat
-import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Inventory2
-import androidx.compose.material.icons.outlined.LocalGasStation
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Scale
-import androidx.compose.material.icons.outlined.Science
-import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.outlined.SquareFoot
-import androidx.compose.material.icons.outlined.Straighten
-import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Cake
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.CurrencyRupee
+import androidx.compose.material.icons.rounded.LocalOffer
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.DataObject
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DeviceThermostat
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.LocalGasStation
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Scale
+import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.SquareFoot
+import androidx.compose.material.icons.rounded.Straighten
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -135,37 +135,38 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
 
-private val AppBackgroundBrush = Brush.linearGradient(
-    listOf(Color(0xFF101011), Color(0xFF060607), Color(0xFF121214))
+private val AppBackgroundBrush = Brush.verticalGradient(
+    listOf(Color(0xFF161311), Color(0xFF110F0D))
 )
 private val PanelBrush = Brush.verticalGradient(
-    listOf(Color(0xFF2A2B2F), Color(0xFF18191D))
+    listOf(Color(0xFF24201C), Color(0xFF1E1A17))
 )
 private val NumberBrush = Brush.verticalGradient(
-    listOf(Color(0xFF2F3136), Color(0xFF1B1D22))
+    listOf(Color(0xFF2D2722), Color(0xFF25201C))
 )
 private val UtilityBrush = Brush.verticalGradient(
-    listOf(Color(0xFF303238), Color(0xFF1A1C21))
+    listOf(Color(0xFF3A322C), Color(0xFF312A24))
 )
 private val SpecialBrush = Brush.verticalGradient(
-    listOf(Color(0xFF6A4348), Color(0xFF4C2E33))
+    listOf(Color(0xFF5C312E), Color(0xFF492623))
 )
 private val AccentBrush = Brush.verticalGradient(
-    listOf(Color(0xFF34BC72), Color(0xFF23975A))
+    listOf(Color(0xFF33B870), Color(0xFF25995A))
 )
 private val AccentActiveBrush = Brush.verticalGradient(
-    listOf(Color(0xFF4DCC87), Color(0xFF2BAE66))
+    listOf(Color(0xFF47CA83), Color(0xFF2EAD68))
 )
 private const val DivideByZeroMessage = "Cannot divide by zero"
-private val AccentBorder = Color(0xFF2BAE66)
-private val AccentBorderActive = Color(0xFF75D8A0)
-private val WarmText = Color(0xFFF5F1E8)
-private val SoftText = Color(0xFFE7DED0)
-private val SubtleBorder = Color(0xFF3A3C42)
-private val DangerText = Color(0xFFFF8C8C)
-private val DangerBorder = Color(0xFF82535A)
-private val DangerSoft = Color(0xFF96666E)
-private val SurfaceColor = Color(0xFF17181B)
+private val AccentBorder = Color(0xFF34BC72)
+private val AccentBorderActive = Color(0xFF72E2A3)
+private val WarmText = Color(0xFFFAF6F0)
+private val SoftText = Color(0xFFDAD0C5)
+private val SubtleBorder = Color(0xFF3F3730)
+private val DangerText = Color(0xFFFF9B93)
+private val DangerBorder = Color(0xFFA05B55)
+private val DangerSoft = Color(0xFFB5716B)
+private val SurfaceColor = Color(0xFF14110F)
+private val ElevatedSurfaceColor = Color(0xFF24201C)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -174,7 +175,7 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = Color(0xFF0B0B0C)
+                    color = SurfaceColor
                 ) {
                     CalculatorScreen()
                 }
@@ -1138,7 +1139,38 @@ fun CalculatorScreen() {
             title = "About",
             sections = aboutSections(),
             onBack = withHaptics { currentScreen = CalculatorScreenMode.CALCULATOR },
-            calculatorFont = calculatorTypography.uiFont
+            calculatorFont = calculatorTypography.uiFont,
+            bottomFooter = {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "Made in Bhimavaram",
+                        color = SoftText.copy(alpha = 0.85f),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFamily = calculatorTypography.uiFont,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = "CreatorsEngineLabs",
+                        color = AccentBorder,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = calculatorTypography.uiFont,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = "creator.engine@gmail.com",
+                        color = SoftText.copy(alpha = 0.72f),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Normal,
+                        fontFamily = calculatorTypography.uiFont,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
         )
     } else if (currentScreen == CalculatorScreenMode.CONTACT) {
         ContactScreen(
@@ -1253,19 +1285,11 @@ private fun privacyPolicySections(): List<InfoSection> = listOf(
 private fun aboutSections(): List<InfoSection> = listOf(
     InfoSection(
         heading = "ApexCalc",
-        body = "ApexCalc is a lightweight Android calculator focused on fast everyday use, clear visual feedback, and a persistent reusable log."
-    ),
-    InfoSection(
-        heading = "Features",
-        body = "The app supports chained calculations, local log storage, grouped and searchable log entries, copy result, haptic feedback, and tap-to-reuse from the log."
-    ),
-    InfoSection(
-        heading = "Design",
-        body = "The interface is built around a compact bottom keypad, large readable results, and dark high-contrast styling for quick use on mobile screens."
+        body = "ApexCalc is a clean, offline-first Android calculator and unit converter built for fast everyday use."
     ),
     InfoSection(
         heading = "Version",
-        body = "Current version: 2.0"
+        body = "7.0"
     )
 )
 
@@ -1389,14 +1413,15 @@ private fun CalculatorHomeScreen(
                         height = if (isSmallScreen) 28.dp else 32.dp,
                         width = if (isSmallScreen) 34.dp else 40.dp,
                         contentColor = WarmText.copy(alpha = 0.88f),
-                        imageVector = Icons.Outlined.MoreVert,
+                        imageVector = Icons.Rounded.MoreVert,
                         contentDescription = "More"
                     )
                     DropdownMenu(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false },
-                        containerColor = SurfaceColor,
-                        shape = RoundedCornerShape(16.dp)
+                        containerColor = ElevatedSurfaceColor,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, SubtleBorder)
                     ) {
                         DropdownMenuItem(
                             text = { Text("Privacy policy", fontFamily = calculatorFont, color = WarmText) },
@@ -1441,7 +1466,7 @@ private fun CalculatorHomeScreen(
                         height = if (isSmallScreen) 28.dp else 32.dp,
                         width = if (isSmallScreen) 34.dp else 40.dp,
                         contentColor = SoftText.copy(alpha = 0.82f),
-                        imageVector = Icons.Outlined.History,
+                        imageVector = Icons.Rounded.History,
                         contentDescription = "History"
                     )
                     UtilityIconButton(
@@ -1449,7 +1474,7 @@ private fun CalculatorHomeScreen(
                         height = if (isSmallScreen) 28.dp else 32.dp,
                         width = if (isSmallScreen) 34.dp else 40.dp,
                         contentColor = if (hasCalculatedValue) AccentBorder else SoftText.copy(alpha = 0.82f),
-                        imageVector = Icons.Outlined.ContentCopy,
+                        imageVector = Icons.Rounded.ContentCopy,
                         contentDescription = "Copy"
                     )
                 }
@@ -1731,9 +1756,9 @@ private fun HistoryScreen(
                 ),
                 shape = RoundedCornerShape(18.dp),
                 colors = TextFieldDefaults.colors(
-                    focusedContainerColor = SurfaceColor,
-                    unfocusedContainerColor = SurfaceColor,
-                    disabledContainerColor = SurfaceColor,
+                    focusedContainerColor = ElevatedSurfaceColor,
+                    unfocusedContainerColor = ElevatedSurfaceColor,
+                    disabledContainerColor = ElevatedSurfaceColor,
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent,
                     disabledIndicatorColor = Color.Transparent,
@@ -1784,9 +1809,7 @@ private fun HistoryScreen(
                                         scaleY = scale
                                     }
                                     .background(
-                                        brush = Brush.verticalGradient(
-                                            listOf(Color(0xFF303238), Color(0xFF1A1C21))
-                                        ),
+                                        brush = PanelBrush,
                                         shape = RoundedCornerShape(18.dp)
                                     ),
                                 shape = RoundedCornerShape(18.dp),
@@ -1795,7 +1818,7 @@ private fun HistoryScreen(
                                 interactionSource = interactionSource,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = Color.Transparent,
-                                    contentColor = Color.White
+                                    contentColor = WarmText
                                 )
                             ) {
                                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -1848,7 +1871,7 @@ private fun HistoryScreen(
                                             fontFamily = calculatorFont
                                         )
                                         Icon(
-                                            imageVector = Icons.Outlined.DeleteOutline,
+                                            imageVector = Icons.Rounded.DeleteOutline,
                                             contentDescription = "Delete entry",
                                             tint = DangerText.copy(alpha = 0.92f),
                                             modifier = Modifier
@@ -1963,9 +1986,9 @@ private fun EmbeddedHistoryPane(
                 ),
                 shape = RoundedCornerShape(18.dp),
                 colors = TextFieldDefaults.colors(
-                    focusedContainerColor = SurfaceColor,
-                    unfocusedContainerColor = SurfaceColor,
-                    disabledContainerColor = SurfaceColor,
+                    focusedContainerColor = ElevatedSurfaceColor,
+                    unfocusedContainerColor = ElevatedSurfaceColor,
+                    disabledContainerColor = ElevatedSurfaceColor,
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent,
                     disabledIndicatorColor = Color.Transparent,
@@ -2016,9 +2039,7 @@ private fun EmbeddedHistoryPane(
                                         scaleY = scale
                                     }
                                     .background(
-                                        brush = Brush.verticalGradient(
-                                            listOf(Color(0xFF303238), Color(0xFF1A1C21))
-                                        ),
+                                        brush = PanelBrush,
                                         shape = RoundedCornerShape(18.dp)
                                     ),
                                 shape = RoundedCornerShape(18.dp),
@@ -2027,7 +2048,7 @@ private fun EmbeddedHistoryPane(
                                 interactionSource = interactionSource,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = Color.Transparent,
-                                    contentColor = Color.White
+                                    contentColor = WarmText
                                 )
                             ) {
                                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -2080,7 +2101,7 @@ private fun EmbeddedHistoryPane(
                                             fontFamily = calculatorFont
                                         )
                                         Icon(
-                                            imageVector = Icons.Outlined.DeleteOutline,
+                                            imageVector = Icons.Rounded.DeleteOutline,
                                             contentDescription = "Delete entry",
                                             tint = DangerText.copy(alpha = 0.92f),
                                             modifier = Modifier
@@ -2172,7 +2193,7 @@ private fun unitConversionCategories(currencyRatesPerEuro: Map<String, Double> =
         UnitConversionCategory(
             key = "currency",
             title = "Currency",
-            icon = Icons.Outlined.CurrencyRupee,
+            icon = Icons.Rounded.CurrencyRupee,
             units = listOf(
                 currencyUnit("Euro", "EUR"),
                 currencyUnit("Indian rupee", "INR"),
@@ -2191,7 +2212,7 @@ private fun unitConversionCategories(currencyRatesPerEuro: Map<String, Double> =
         UnitConversionCategory(
             key = "length",
             title = "Length",
-            icon = Icons.Outlined.Straighten,
+            icon = Icons.Rounded.Straighten,
             units = listOf(
                 linearUnit("Metre", "m", 1.0),
                 linearUnit("Mile", "mi", 1609.344),
@@ -2208,18 +2229,14 @@ private fun unitConversionCategories(currencyRatesPerEuro: Map<String, Double> =
         UnitConversionCategory(
             key = "data",
             title = "Data",
-            icon = Icons.Outlined.DataObject,
+            icon = Icons.Rounded.DataObject,
             units = listOf(
                 linearUnit("Byte", "B", 1.0),
-                linearUnit("Kilobyte", "KB", 1_000.0),
-                linearUnit("Megabyte", "MB", 1_000_000.0),
-                linearUnit("Gigabyte", "GB", 1_000_000_000.0),
-                linearUnit("Terabyte", "TB", 1_000_000_000_000.0),
-                linearUnit("Petabyte", "PB", 1_000_000_000_000_000.0),
-                linearUnit("Kibibyte", "KiB", 1024.0),
-                linearUnit("Mebibyte", "MiB", 1_048_576.0),
-                linearUnit("Gibibyte", "GiB", 1_073_741_824.0),
-                linearUnit("Tebibyte", "TiB", 1_099_511_627_776.0)
+                linearUnit("Kilobyte", "KB", 1024.0),
+                linearUnit("Megabyte", "MB", 1_048_576.0),
+                linearUnit("Gigabyte", "GB", 1_073_741_824.0),
+                linearUnit("Terabyte", "TB", 1_099_511_627_776.0),
+                linearUnit("Petabyte", "PB", 1_125_899_906_842_624.0)
             ),
             defaultFromIndex = 2,
             defaultToIndex = 3
@@ -2227,7 +2244,7 @@ private fun unitConversionCategories(currencyRatesPerEuro: Map<String, Double> =
         UnitConversionCategory(
             key = "area",
             title = "Area",
-            icon = Icons.Outlined.SquareFoot,
+            icon = Icons.Rounded.SquareFoot,
             units = listOf(
                 linearUnit("Square metre", "m²", 1.0),
                 linearUnit("Hectare", "ha", 10_000.0),
@@ -2244,7 +2261,7 @@ private fun unitConversionCategories(currencyRatesPerEuro: Map<String, Double> =
         UnitConversionCategory(
             key = "volume",
             title = "Volume",
-            icon = Icons.Outlined.Inventory2,
+            icon = Icons.Rounded.Inventory2,
             units = listOf(
                 linearUnit("Litre", "L", 1.0),
                 linearUnit("US gallon", "gal", 3.785411784),
@@ -2258,7 +2275,7 @@ private fun unitConversionCategories(currencyRatesPerEuro: Map<String, Double> =
         UnitConversionCategory(
             key = "weight",
             title = "Weight",
-            icon = Icons.Outlined.Scale,
+            icon = Icons.Rounded.Scale,
             units = listOf(
                 linearUnit("Kilogram", "kg", 1.0),
                 linearUnit("Pound", "lb", 0.45359237),
@@ -2272,7 +2289,7 @@ private fun unitConversionCategories(currencyRatesPerEuro: Map<String, Double> =
         UnitConversionCategory(
             key = "temperature",
             title = "Temperature",
-            icon = Icons.Outlined.DeviceThermostat,
+            icon = Icons.Rounded.DeviceThermostat,
             units = listOf(
                 ConversionUnit(
                     label = "Celsius",
@@ -2299,7 +2316,7 @@ private fun unitConversionCategories(currencyRatesPerEuro: Map<String, Double> =
         UnitConversionCategory(
             key = "speed",
             title = "Speed",
-            icon = Icons.Outlined.Speed,
+            icon = Icons.Rounded.Speed,
             units = listOf(
                 linearUnit("Kilometre/hour", "km/h", 0.2777777778),
                 linearUnit("Mile/hour", "mph", 0.44704),
@@ -2314,7 +2331,7 @@ private fun unitConversionCategories(currencyRatesPerEuro: Map<String, Double> =
         UnitConversionCategory(
             key = "mileage",
             title = "Mileage",
-            icon = Icons.Outlined.LocalGasStation,
+            icon = Icons.Rounded.LocalGasStation,
             units = listOf(
                 mileageUnit("Kilometre/litre", "km/L", { it }, { it }),
                 mileageUnit(
@@ -2332,7 +2349,7 @@ private fun unitConversionCategories(currencyRatesPerEuro: Map<String, Double> =
         UnitConversionCategory(
             key = "age",
             title = "Age",
-            icon = Icons.Outlined.Cake,
+            icon = Icons.Rounded.Cake,
             units = emptyList(),
             defaultFromIndex = 0,
             defaultToIndex = 0
@@ -2340,7 +2357,7 @@ private fun unitConversionCategories(currencyRatesPerEuro: Map<String, Double> =
         UnitConversionCategory(
             key = "bmi",
             title = "BMI",
-            icon = Icons.Outlined.Favorite,
+            icon = Icons.Rounded.Favorite,
             units = emptyList(),
             defaultFromIndex = 0,
             defaultToIndex = 0
@@ -2348,7 +2365,7 @@ private fun unitConversionCategories(currencyRatesPerEuro: Map<String, Double> =
         UnitConversionCategory(
             key = "scientific",
             title = "Scientific",
-            icon = Icons.Outlined.Science,
+            icon = Icons.Rounded.Science,
             units = emptyList(),
             defaultFromIndex = 0,
             defaultToIndex = 0
@@ -2356,7 +2373,7 @@ private fun unitConversionCategories(currencyRatesPerEuro: Map<String, Double> =
         UnitConversionCategory(
             key = "discount",
             title = "Discount",
-            icon = Icons.Outlined.LocalOffer,
+            icon = Icons.Rounded.LocalOffer,
             units = emptyList(),
             defaultFromIndex = 0,
             defaultToIndex = 0
@@ -2364,7 +2381,7 @@ private fun unitConversionCategories(currencyRatesPerEuro: Map<String, Double> =
         UnitConversionCategory(
             key = "emi",
             title = "EMI",
-            icon = Icons.Outlined.Timer,
+            icon = Icons.Rounded.Timer,
             badgeText = "EMI",
             units = emptyList(),
             defaultFromIndex = 0,
@@ -2373,7 +2390,7 @@ private fun unitConversionCategories(currencyRatesPerEuro: Map<String, Double> =
         UnitConversionCategory(
             key = "loan_prepay",
             title = "Loan prepay",
-            icon = Icons.Outlined.Timer,
+            icon = Icons.Rounded.Timer,
             badgeText = "EMI",
             units = emptyList(),
             defaultFromIndex = 0,
@@ -2382,7 +2399,7 @@ private fun unitConversionCategories(currencyRatesPerEuro: Map<String, Double> =
         UnitConversionCategory(
             key = "pressure",
             title = "Pressure",
-            icon = Icons.Outlined.Timer,
+            icon = Icons.Rounded.Timer,
             units = listOf(
                 linearUnit("Pascal", "Pa", 1.0),
                 linearUnit("Kilopascal", "kPa", 1000.0),
@@ -2397,7 +2414,7 @@ private fun unitConversionCategories(currencyRatesPerEuro: Map<String, Double> =
         UnitConversionCategory(
             key = "power",
             title = "Power",
-            icon = Icons.Outlined.Bolt,
+            icon = Icons.Rounded.Bolt,
             units = listOf(
                 linearUnit("Watt", "W", 1.0),
                 linearUnit("Kilowatt", "kW", 1000.0),
@@ -2410,12 +2427,18 @@ private fun unitConversionCategories(currencyRatesPerEuro: Map<String, Double> =
         UnitConversionCategory(
             key = "timezone",
             title = "Timezone",
-            icon = Icons.Outlined.Public,
+            icon = Icons.Rounded.Public,
             units = emptyList(),
             defaultFromIndex = 0,
             defaultToIndex = 0
         )
     ).sortedBy { it.title }
+}
+
+private fun categoryFontFamily(categoryKey: String): FontFamily = when (categoryKey) {
+    "data", "scientific", "power", "speed", "time" -> FontFamily.Monospace
+    "length", "area", "volume", "weight", "temperature", "age", "bmi", "timezone" -> FontFamily.Serif
+    else -> FontFamily.SansSerif
 }
 
 private data class CalculatorTypography(
@@ -2429,7 +2452,8 @@ private fun InfoScreen(
     sections: List<InfoSection>,
     onBack: () -> Unit,
     calculatorFont: FontFamily,
-    footer: @Composable (() -> Unit)? = null
+    footer: @Composable (() -> Unit)? = null,
+    bottomFooter: @Composable (() -> Unit)? = null
 ) {
     BoxWithConstraints(
         modifier = Modifier
@@ -2474,7 +2498,9 @@ private fun InfoScreen(
             Spacer(modifier = Modifier.height(20.dp))
 
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(sections) { section ->
@@ -2516,6 +2542,17 @@ private fun InfoScreen(
                         Spacer(modifier = Modifier.height(4.dp))
                         footer()
                     }
+                }
+            }
+
+            if (bottomFooter != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp, bottom = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    bottomFooter()
                 }
             }
         }
@@ -2594,7 +2631,7 @@ private fun UnitConverterScreen(
                     height = if (compactSide < 360.dp) 34.dp else 38.dp,
                     width = if (compactSide < 360.dp) 40.dp else 44.dp,
                     contentColor = WarmText,
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Back"
                 )
                 Spacer(modifier = Modifier.width(14.dp))
@@ -2617,19 +2654,35 @@ private fun UnitConverterScreen(
             ) {
                 items(sortedCategories.size) { index ->
                     val category = sortedCategories[index]
+                    val categoryFont = categoryFontFamily(category.key)
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val isPressed by interactionSource.collectIsPressedAsState()
+                    val scale by animateFloatAsState(
+                        targetValue = if (isPressed) 0.96f else 1f,
+                        animationSpec = spring(stiffness = 720f, dampingRatio = 0.72f),
+                        label = "converter_card_scale"
+                    )
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(cardHeight),
+                            .height(cardHeight)
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                            },
                         shape = RoundedCornerShape(24.dp),
                         color = Color.Transparent,
-                        border = BorderStroke(1.dp, SubtleBorder.copy(alpha = 0.8f))
+                        border = BorderStroke(1.dp, AccentBorder.copy(alpha = 0.34f))
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .background(PanelBrush, RoundedCornerShape(24.dp))
-                                .combinedClickable(onClick = { onSelectCategory(category.key) })
+                                .combinedClickable(
+                                    interactionSource = interactionSource,
+                                    indication = null,
+                                    onClick = { onSelectCategory(category.key) }
+                                )
                                 .padding(vertical = 12.dp, horizontal = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
@@ -2639,24 +2692,24 @@ private fun UnitConverterScreen(
                                     .width(badgeSize)
                                     .height(badgeSize)
                                     .background(
-                                        brush = UtilityBrush,
-                                        shape = RoundedCornerShape(badgeSize * 0.45f)
+                                        color = AccentBorder.copy(alpha = 0.16f),
+                                        shape = RoundedCornerShape(badgeSize * 0.42f)
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (category.badgeText != null) {
                                     Text(
                                         text = category.badgeText,
-                                        color = WarmText.copy(alpha = 0.96f),
+                                        color = AccentBorder,
                                         fontSize = if (compactSide < 360.dp) 11.sp else 13.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        fontFamily = calculatorFont
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFamily = FontFamily.Monospace
                                     )
                                 } else {
                                     Icon(
                                         imageVector = category.icon,
                                         contentDescription = category.title,
-                                        tint = WarmText.copy(alpha = 0.96f),
+                                        tint = AccentBorder,
                                         modifier = Modifier
                                             .width(iconSize)
                                             .height(iconSize)
@@ -2668,8 +2721,8 @@ private fun UnitConverterScreen(
                                 text = category.title,
                                 color = WarmText,
                                 fontSize = labelSize,
-                                fontWeight = FontWeight.Normal,
-                                fontFamily = calculatorFont,
+                                fontWeight = FontWeight.Medium,
+                                fontFamily = categoryFont,
                                 textAlign = TextAlign.Center,
                                 lineHeight = labelSize * 1.08f,
                                 maxLines = 1
@@ -2898,7 +2951,7 @@ private fun UnitConversionDetailScreen(
                     height = 34.dp,
                     width = 40.dp,
                     contentColor = WarmText,
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Back"
                 )
                 Spacer(modifier = Modifier.width(14.dp))
@@ -3364,7 +3417,7 @@ private fun MileageCalculatorScreen(
                     height = 34.dp,
                     width = 40.dp,
                     contentColor = WarmText,
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Back"
                 )
                 Spacer(modifier = Modifier.width(14.dp))
@@ -3828,7 +3881,7 @@ private fun DiscountCalculatorScreen(
                     height = 34.dp,
                     width = 40.dp,
                     contentColor = WarmText,
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Back"
                 )
                 Spacer(modifier = Modifier.width(14.dp))
@@ -4219,7 +4272,7 @@ private fun EMICalculatorScreen(
                     height = 34.dp,
                     width = 40.dp,
                     contentColor = WarmText,
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Back"
                 )
                 Spacer(modifier = Modifier.width(14.dp))
@@ -4674,7 +4727,7 @@ private fun LoanPrepayCalculatorScreen(
                     height = 34.dp,
                     width = 40.dp,
                     contentColor = WarmText,
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Back"
                 )
                 Spacer(modifier = Modifier.width(14.dp))
@@ -5004,7 +5057,7 @@ private fun TimezoneConverterScreen(
                     height = 34.dp,
                     width = 40.dp,
                     contentColor = WarmText,
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Back"
                 )
                 Spacer(modifier = Modifier.width(14.dp))
@@ -5145,7 +5198,7 @@ private fun TimezoneCountryCard(
                 )
             }
             Icon(
-                imageVector = Icons.Outlined.KeyboardArrowDown,
+                imageVector = Icons.Rounded.KeyboardArrowDown,
                 contentDescription = "Select country",
                 tint = if (expanded) AccentBorder else WarmText.copy(alpha = 0.82f),
                 modifier = Modifier
@@ -5446,7 +5499,7 @@ private fun AgeCalculatorScreen(
                     height = 34.dp,
                     width = 40.dp,
                     contentColor = WarmText,
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Back"
                 )
                 Spacer(modifier = Modifier.width(14.dp))
@@ -5807,7 +5860,7 @@ private fun BMICalculatorScreen(
                     height = 34.dp,
                     width = 40.dp,
                     contentColor = WarmText,
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Back"
                 )
                 Spacer(modifier = Modifier.width(14.dp))
@@ -6266,7 +6319,7 @@ private fun ScientificCalculatorScreen(
                     height = 34.dp,
                     width = 40.dp,
                     contentColor = WarmText,
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Back"
                 )
                 Spacer(modifier = Modifier.width(14.dp))
@@ -6506,7 +6559,7 @@ private fun ScientificCalculatorScreenClean(
                     height = 34.dp,
                     width = 40.dp,
                     contentColor = WarmText,
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Back"
                 )
                 Spacer(modifier = Modifier.width(14.dp))
@@ -6777,7 +6830,7 @@ private fun ScientificCalculatorScreenCleanV2(
                     height = 34.dp,
                     width = 40.dp,
                     contentColor = WarmText,
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Back"
                 )
                 Spacer(modifier = Modifier.width(14.dp))
@@ -6958,7 +7011,7 @@ private fun UnitEditCard(
                     )
                     Box(modifier = Modifier.wrapContentSize(Alignment.TopEnd)) {
                         Icon(
-                            imageVector = Icons.Outlined.KeyboardArrowDown,
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
                             contentDescription = "Select unit",
                             tint = if (expanded) AccentBorder else SoftText.copy(alpha = 0.72f),
                             modifier = Modifier.clickable(onClick = onOpenMenu)
@@ -6984,7 +7037,7 @@ private fun UnitEditCard(
                 onDismissRequest = onDismiss,
                 modifier = if (menuWidth != Dp.Unspecified) Modifier.width(menuWidth) else Modifier,
                 offset = DpOffset(x = 0.dp, y = menuTopOffset),
-                containerColor = Color(0xFF181A1F),
+                containerColor = ElevatedSurfaceColor,
                 shape = RoundedCornerShape(menuCornerRadius),
                 border = BorderStroke(1.dp, menuBorderColor),
                 shadowElevation = 10.dp,
@@ -7026,7 +7079,7 @@ private fun UnitEditCard(
                     onDismissRequest = onDismiss,
                     modifier = if (menuWidth != Dp.Unspecified) Modifier.width(menuWidth) else Modifier,
                     offset = DpOffset(x = 0.dp, y = menuTopOffset),
-                    containerColor = Color(0xFF181A1F),
+                    containerColor = ElevatedSurfaceColor,
                     shape = RoundedCornerShape(menuCornerRadius),
                     border = BorderStroke(1.dp, menuBorderColor),
                     shadowElevation = 10.dp,
@@ -7177,7 +7230,7 @@ private fun UnitSelectionCard(
                     )
                     Box(modifier = Modifier.wrapContentSize(Alignment.TopEnd)) {
                         Icon(
-                            imageVector = Icons.Outlined.KeyboardArrowDown,
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
                             contentDescription = "Select unit",
                             tint = if (expanded) AccentBorder else SoftText.copy(alpha = 0.72f),
                             modifier = Modifier.clickable(onClick = onOpenMenu)
@@ -7205,7 +7258,7 @@ private fun UnitSelectionCard(
                 onDismissRequest = onDismiss,
                 modifier = if (menuWidth != Dp.Unspecified) Modifier.width(menuWidth) else Modifier,
                 offset = DpOffset(x = 0.dp, y = menuTopOffset),
-                containerColor = Color(0xFF181A1F),
+                containerColor = ElevatedSurfaceColor,
                 shape = RoundedCornerShape(menuCornerRadius),
                 border = BorderStroke(1.dp, menuBorderColor),
                 shadowElevation = 10.dp,
@@ -7247,7 +7300,7 @@ private fun UnitSelectionCard(
                     onDismissRequest = onDismiss,
                     modifier = if (menuWidth != Dp.Unspecified) Modifier.width(menuWidth) else Modifier,
                     offset = DpOffset(x = 0.dp, y = menuTopOffset),
-                    containerColor = Color(0xFF181A1F),
+                    containerColor = ElevatedSurfaceColor,
                     shape = RoundedCornerShape(menuCornerRadius),
                     border = BorderStroke(1.dp, menuBorderColor),
                     shadowElevation = 10.dp,
@@ -7337,6 +7390,7 @@ private fun ConversionRectButton(
                 scaleY = scale
             },
         shape = cornerRadius,
+        border = BorderStroke(1.dp, SubtleBorder),
         contentPadding = PaddingValues(0.dp),
         interactionSource = interactionSource,
         colors = ButtonDefaults.buttonColors(
@@ -7436,19 +7490,33 @@ private fun UtilityActionButton(
     width: Dp,
     textSize: TextUnit,
     symbol: String = "\u21BA",
-    calculatorFont: FontFamily = FontFamily.Serif
+    calculatorFont: FontFamily = FontFamily.SansSerif
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.95f else 1f,
+        animationSpec = spring(stiffness = 700f, dampingRatio = 0.72f),
+        label = "utility_action_button_scale"
+    )
+
     Button(
         onClick = onClick,
         modifier = modifier
             .height(height)
             .width(width)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .background(
                 brush = PanelBrush,
                 shape = RoundedCornerShape(height * 0.42f)
             ),
         shape = RoundedCornerShape(height * 0.42f),
+        border = BorderStroke(1.dp, SubtleBorder),
         contentPadding = PaddingValues(0.dp),
+        interactionSource = interactionSource,
         colors = ButtonDefaults.buttonColors(
             containerColor = Color.Transparent,
             contentColor = AccentBorder
@@ -7504,9 +7572,7 @@ private fun UtilityTextButton(
                 } else {
                     Modifier.background(
                         brush = if (blendWithBackground) {
-                            Brush.verticalGradient(
-                                listOf(Color(0xFF101011), Color(0xFF060607))
-                            )
+                            AppBackgroundBrush
                         } else {
                             PanelBrush
                         },
@@ -7594,12 +7660,8 @@ data class CalcButtonData(
 
 @Composable
 private fun rememberCalculatorTypography(): CalculatorTypography {
-    // These are lighter built-in fallbacks approximating:
-    // display/result -> Cormorant Garamond
-    // buttons/menu/log UI -> Lora
-    // Replace with bundled font resources later for the exact look.
     return CalculatorTypography(
-        displayFont = FontFamily.Serif,
+        displayFont = FontFamily.SansSerif,
         uiFont = FontFamily.SansSerif
     )
 }
@@ -7657,7 +7719,7 @@ fun CalculatorButton(
     cornerRadius: Dp,
     isActive: Boolean = false,
     onLongClick: (() -> Unit)? = null,
-    fontFamily: FontFamily = FontFamily.Serif
+    fontFamily: FontFamily = FontFamily.SansSerif
 ) {
     val backgroundBrush = when (type) {
         ButtonType.NUMBER -> NumberBrush

@@ -1,21 +1,23 @@
 # ApexCalc
 
-ApexCalc is a polished Android calculator app built with Jetpack Compose.
+ApexCalc (v7.0) is a clean, offline-first Android calculator and unit converter built with Jetpack Compose.
 
 ## Features
 
-- Modern calculator UI with responsive layout
-- Persistent calculation log with search and date grouping
-- Copy full calculation to clipboard
-- Privacy, About, and Contact screens
-- Split-screen and floating-window friendly layout adjustments
+- **Everyday Calculator:** Responsive bottom keypad, chained calculations, smart clear, and copy-to-clipboard
+- **Persistent Calculation Log:** Grouped by date with search and tap-to-reuse
+- **18 Built-in Converters & Tools:**
+  - Currency (with daily exchange rate updates), Binary Data (`B` to `PB`, 1024-based), Length, Area, Volume, Weight, Temperature, Speed, Mileage, Power, Time, Timezone
+  - Scientific Calculator, Discount, EMI, Loan Prepay, Age, and BMI calculators
+- **Unified Design:** Warm espresso-stone surfaces, emerald-green accents, rounded Material icons, and category-differentiated typography
+- **Adaptive Layout:** Split-screen, floating-window, and tablet friendly
 
 ## Tech Stack
 
 - Kotlin
-- Jetpack Compose
+- Jetpack Compose (Material 3 + Rounded Material Icons)
 - Gradle Kotlin DSL
-- SharedPreferences for local history storage
+- SharedPreferences for local history and cached currency rates
 
 ## Run Locally
 
@@ -33,12 +35,17 @@ You can also build from the terminal:
 ## Package
 
 - Application ID: `com.creatorsenginelabs.simplicalc`
+- Current Version: `7.0` (`versionCode = 7`)
 
 ## Notes
 
-- History is stored locally on-device
-- The app does not require sign-in or network access for core calculator functionality
+- Calculation history is stored locally on-device
+- Core calculator and unit converters work completely offline; Currency conversion optionally fetches daily rates from the Frankfurter API
 
 ## Documentation
 
 - Privacy Policy: [docs/privacy-policy.md](docs/privacy-policy.md)
+
+---
+
+Made in Bhimavaram · **CreatorsEngineLabs** · `creators.engine@gmail.com`
