@@ -1289,7 +1289,7 @@ private fun aboutSections(): List<InfoSection> = listOf(
     ),
     InfoSection(
         heading = "Version",
-        body = "7.0"
+        body = "7.0.1"
     )
 )
 

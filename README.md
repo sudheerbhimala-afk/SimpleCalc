@@ -1,6 +1,6 @@
 # ApexCalc
 
-ApexCalc (v7.0) is a clean, offline-first Android calculator and unit converter built with Jetpack Compose.
+ApexCalc (v7.0.1) is a clean, offline-first Android calculator and unit converter built with Jetpack Compose.
 
 ## Features
 
@@ -35,7 +35,7 @@ You can also build from the terminal:
 ## Package
 
 - Application ID: `com.creatorsenginelabs.simplicalc`
-- Current Version: `7.0` (`versionCode = 7`)
+- Current Version: `7.0.1` (`versionCode = 8`)
 
 ## Notes
 
